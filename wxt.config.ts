@@ -10,6 +10,13 @@ export default defineConfig({
     action: { default_title: "Open Google Photos Backup" },
     // `scripting` lets us inject the content script into Photos tabs opened before install.
     permissions: ["scripting"],
-    host_permissions: ["https://photos.google.com/*", "https://*.googleusercontent.com/*"],
+    // Download hosts seen so far: photos.fife.usercontent.google.com (photos),
+    // video-downloads.googleusercontent.com (videos), lh3.google.com (unedited originals).
+    host_permissions: [
+      "https://photos.google.com/*",
+      "https://*.googleusercontent.com/*",
+      "https://*.usercontent.google.com/*",
+      "https://lh3.google.com/*",
+    ],
   },
 });

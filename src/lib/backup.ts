@@ -46,6 +46,7 @@ interface BackupIndex {
 const META_DIR = ".gphotos-backup";
 const INDEX_FILE = "index.json";
 const INFO_CHUNK = 100;
+const MAX_FAIL_STREAK = 10;
 
 export interface BackupCallbacks {
   onProgress(p: Progress): void;
@@ -186,6 +187,7 @@ export class BackupRun {
 
   private async download(items: LibraryItem[]) {
     let next = 0;
+    let failStreak = 0;
     const worker = async () => {
       while (next < items.length && !this.abort.signal.aborted) {
         const i = next++;
@@ -194,11 +196,17 @@ export class BackupRun {
         try {
           const info = (await this.bulkInfo(items, i)).get(item.mediaKey);
           await this.withRetry(() => this.backupItem(item, info));
+          failStreak = 0;
           this.update({ done: this.progress.done + 1 });
         } catch (err) {
           if (this.abort.signal.aborted) return;
           this.update({ failed: this.progress.failed + 1 });
           this.cb.onLog("error", `${item.mediaKey}: ${String(err)}`);
+          // Something systematic is wrong (permissions, session); don't grind through the library.
+          if (++failStreak >= MAX_FAIL_STREAK) {
+            this.cb.onLog("error", `${MAX_FAIL_STREAK} downloads failed in a row, stopping.`);
+            this.abort.abort();
+          }
         }
       }
     };
@@ -304,8 +312,16 @@ export class BackupRun {
   }
 
   private async fetchOk(url: string): Promise<Response> {
-    const res = await fetch(url, { credentials: "include", signal: this.abort.signal });
-    if (!res.ok || !res.body) throw new Error(`HTTP ${res.status} for download`);
+    const host = new URL(url).host;
+    let res: Response;
+    try {
+      res = await fetch(url, { credentials: "include", signal: this.abort.signal });
+    } catch (err) {
+      // A bare "Failed to fetch" is usually a missing host_permissions entry (CORS).
+      if (err instanceof TypeError) throw new Error(`${err.message} (${host})`);
+      throw err;
+    }
+    if (!res.ok || !res.body) throw new Error(`HTTP ${res.status} from ${new URL(res.url).host}`);
     return res;
   }
 
