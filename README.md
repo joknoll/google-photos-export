@@ -1,7 +1,55 @@
-# WXT + Svelte
+# Google Photos Backup
 
-This template should help get you started developing with Svelte in WXT.
+A Chrome extension (WXT + Svelte 5 + Vite+) that copies your whole Google Photos library into a local folder via the File System Access API.
 
-## Recommended IDE Setup
+## Usage
 
-[VS Code](https://code.visualstudio.com/) + [Svelte](https://marketplace.visualstudio.com/items?itemName=svelte.svelte-vscode).
+```sh
+vp install
+pnpm dev          # opens Chrome with the extension loaded (HMR)
+pnpm build        # -> .output/chrome-mv3, load unpacked via chrome://extensions
+```
+
+1. Open https://photos.google.com and sign in.
+2. Click the extension's toolbar icon to open the backup page.
+3. Choose a folder, then click **Start backup**. Keep both tabs open while it runs.
+
+Re-running only downloads items that aren't in the index yet.
+
+## Output layout
+
+```
+<folder>/
+  2024/07/IMG_1234.HEIC
+  2024/07/IMG_1234.mov          # live photo video (optional)
+  2024/07/IMG_1234 (AF1Qip…).HEIC  # name collision -> mediaKey suffix
+  .gphotos-backup/index.json    # mediaKey -> path, timestamps, descriptions
+```
+
+Folders use the local capture date. The File System Access API can't set file modification times, so the capture time is stored in `index.json` (and is usually in the file's EXIF data too).
+
+## How it works
+
+- `src/entrypoints/photos.content.ts` runs on photos.google.com and forwards RPC calls to Google Photos' internal `batchexecute` API. Because it runs on that page, requests are same-origin and use your session. Request shapes and rpcids come from [Google Photos Toolkit](https://github.com/xob0t/Google-Photos-Toolkit).
+- `src/entrypoints/backup/` is the extension page. It holds the directory handle (stored in IndexedDB) and runs `src/lib/backup.ts`, which:
+  1. lists the timeline (`lcxiM`, 500 items per page),
+  2. fetches file names in batches (`EWgK9e`),
+  3. gets each item's download URL (`VrseUb`), falling back to `<baseUrl>=d` / `=dv`,
+  4. streams each download straight to disk. `createWritable()` only commits on close, so an interrupted download leaves no partial file.
+- `src/entrypoints/background.ts` opens the backup page when you click the toolbar icon.
+
+## Caveats
+
+- This uses an undocumented internal API, so Google can change it at any time. All index-based parsing is in `src/lib/gphotos.ts`.
+- Chromium only (`showDirectoryPicker`).
+
+## Scripts
+
+| Command          | What it does                         |
+| ---------------- | ------------------------------------ |
+| `pnpm dev`       | WXT dev mode                         |
+| `pnpm build`     | Production build                     |
+| `pnpm zip`       | Zip for the Chrome Web Store         |
+| `vp check`       | Format (oxfmt), lint (oxlint), types |
+| `vp test`        | Unit tests (Vitest via Vite+)        |
+| `pnpm typecheck` | `svelte-check` for `.svelte` files   |
