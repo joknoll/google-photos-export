@@ -1,4 +1,5 @@
 import { BatchExecuteClient } from "@/lib/batchexecute";
+import { DEV_BRIDGE, installPageRelay } from "@/lib/dev-bridge";
 import type { ContentRequest, ContentResponse } from "@/lib/messages";
 
 /**
@@ -14,6 +15,7 @@ export default defineContentScript({
     w.__gphotosBackup = true;
 
     const client = new BatchExecuteClient();
+    if (DEV_BRIDGE) installPageRelay();
 
     browser.runtime.onMessage.addListener(
       (msg: ContentRequest, _sender, sendResponse: (r: ContentResponse) => void) => {

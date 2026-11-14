@@ -68,6 +68,7 @@ export class BackupRun {
   private reserved = new Set<string>();
   private dirCache = new Map<string, Promise<FileSystemDirectoryHandle>>();
   private infoCache = new Map<number, Promise<Map<string, BulkInfo>>>();
+  private indexLoaded = false;
   private dirtyCount = 0;
   private flushing: Promise<void> = Promise.resolve();
   private progress: Progress = {
@@ -105,7 +106,8 @@ export class BackupRun {
       this.update({ phase: this.abort.signal.aborted ? "stopped" : "done" });
       this.cb.onLog("info", this.abort.signal.aborted ? "Stopped." : "Backup complete.");
     } catch (err) {
-      await this.flushIndex().catch(() => {});
+      // Never write an index we didn't manage to load: that would wipe it.
+      if (this.indexLoaded) await this.flushIndex().catch(() => {});
       if (this.abort.signal.aborted) {
         this.update({ phase: "stopped" });
         this.cb.onLog("info", "Stopped.");
@@ -130,14 +132,32 @@ export class BackupRun {
   // ---- index -------------------------------------------------------------
 
   private async loadIndex() {
+    let text = "";
     try {
       const meta = await this.root.getDirectoryHandle(META_DIR);
-      const file = await (await meta.getFileHandle(INDEX_FILE)).getFile();
-      const parsed = JSON.parse(await file.text()) as BackupIndex;
-      if (parsed.version === 1 && parsed.items) this.index = parsed;
+      text = await (await (await meta.getFileHandle(INDEX_FILE)).getFile()).text();
     } catch (err) {
       if ((err as DOMException).name !== "NotFoundError") throw err;
     }
+    // An empty file is left behind when the page is closed mid-save (the file
+    // handle is created before the write commits); treat it as "no index".
+    if (text.trim()) {
+      try {
+        const parsed = JSON.parse(text) as BackupIndex;
+        if (parsed.version !== 1 || !parsed.items) throw new Error("unknown index format");
+        this.index = parsed;
+      } catch (err) {
+        // Keep the damaged file instead of overwriting it, then start fresh.
+        // Files already on disk are re-adopted by name + size, not re-downloaded.
+        const backupName = `index.corrupt-${Date.now()}.json`;
+        const meta = await this.root.getDirectoryHandle(META_DIR);
+        const w = await (await meta.getFileHandle(backupName, { create: true })).createWritable();
+        await w.write(text);
+        await w.close();
+        this.cb.onLog("warn", `Index was unreadable (${String(err)}); saved as ${backupName}.`);
+      }
+    }
+    this.indexLoaded = true;
     for (const e of Object.values(this.index.items)) {
       this.reserved.add(e.path.toLowerCase());
       if (e.livePath) this.reserved.add(e.livePath.toLowerCase());

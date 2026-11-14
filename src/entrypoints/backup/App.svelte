@@ -3,6 +3,7 @@
   import { BackupRun, type BackupOptions, type Progress } from '@/lib/backup';
   import { GooglePhotos, PHOTOS_URL } from '@/lib/gphotos';
   import { hasPermission, loadRootHandle, saveRootHandle } from '@/lib/handle-store';
+  import { DEV_BRIDGE, isDevMessage } from '@/lib/dev-bridge';
 
   type LogLine = { time: string; level: 'info' | 'warn' | 'error'; msg: string };
 
@@ -88,7 +89,25 @@
       if (running) e.preventDefault();
     };
     window.addEventListener('beforeunload', warnOnLeave);
+
+    // Dev-only remote control (see src/lib/dev-bridge.ts).
+    const onDevMessage = (msg: unknown, _sender: unknown, sendResponse: (r: unknown) => void) => {
+      if (!isDevMessage(msg) || msg.cmd === 'reload') return false;
+      if (msg.cmd === 'start' && canStart) void start();
+      if (msg.cmd === 'stop') run?.stop();
+      sendResponse({
+        root: root?.name,
+        rootGranted,
+        photosConnected: !!photos,
+        progress: $state.snapshot(progress),
+        log: $state.snapshot(log).slice(-40),
+      });
+      return false;
+    };
+    if (DEV_BRIDGE) browser.runtime.onMessage.addListener(onDevMessage);
+
     return () => {
+      if (DEV_BRIDGE) browser.runtime.onMessage.removeListener(onDevMessage);
       browser.tabs.onUpdated.removeListener(onTabUpdated);
       window.removeEventListener('beforeunload', warnOnLeave);
     };

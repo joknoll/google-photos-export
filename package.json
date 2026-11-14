@@ -14,7 +14,8 @@
     "postinstall": "wxt prepare",
     "prepare": "vp config",
     "typecheck": "svelte-check --tsconfig ./tsconfig.json",
-    "test": "vp test"
+    "test": "vp test",
+    "build:bridge": "WXT_DEV_BRIDGE=1 wxt build"
   },
   "devDependencies": {
     "@tsconfig/svelte": "^5.0.8",
