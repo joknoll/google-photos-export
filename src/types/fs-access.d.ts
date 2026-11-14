@@ -15,3 +15,7 @@ interface Window {
     startIn?: FileSystemHandle | "desktop" | "documents" | "downloads" | "pictures" | "videos";
   }): Promise<FileSystemDirectoryHandle>;
 }
+
+interface FileSystemDirectoryHandle {
+  entries(): AsyncIterableIterator<[string, FileSystemHandle]>;
+}

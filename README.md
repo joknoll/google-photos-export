@@ -25,10 +25,21 @@ Re-running only downloads items that aren't in the index yet.
   2024/07/IMG_1234.HEIC
   2024/07/IMG_1234.mov          # live photo video (optional)
   2024/07/IMG_1234 (AF1Qip…).HEIC  # name collision -> mediaKey suffix
+  From shared albums/2024/07/…  # album photos not in your library (optional)
   .gphotos-backup/index.json    # mediaKey -> path, timestamps, descriptions
+  .gphotos-backup/albums/*.json # one manifest per album: title + local paths
 ```
 
-Folders use the local capture date. The File System Access API can't set file modification times, so the capture time is stored in `index.json` (and is usually in the file's EXIF data too).
+Folders use the local capture date. Album items are matched to local files by `dedupKey`, because album views use different `mediaKey`s than the library.
+
+### Fixing file dates
+
+The File System Access API can't set file modification times, so files are dated to when they were downloaded. That's a problem for files without EXIF dates, like WhatsApp images and screenshots. After a backup, run:
+
+```sh
+vpx scripts/apply-dates.ts ~/Pictures/Gphotos           # dry run: shows what would change
+vpx scripts/apply-dates.ts ~/Pictures/Gphotos --apply   # set mtimes to capture times
+```
 
 ## How it works
 
@@ -36,8 +47,9 @@ Folders use the local capture date. The File System Access API can't set file mo
 - `src/entrypoints/backup/` is the extension page. It holds the directory handle (stored in IndexedDB) and runs `src/lib/backup.ts`, which:
   1. lists the timeline (`lcxiM`, 500 items per page),
   2. fetches file names in batches (`EWgK9e`),
-  3. gets each item's download URL (`VrseUb`), falling back to `<baseUrl>=d` / `=dv`,
-  4. streams each download straight to disk. `createWritable()` only commits on close, so an interrupted download leaves no partial file.
+  3. optionally reads all albums (`Z5xsfc`, `snAcKc`) and queues album items missing from the library,
+  4. gets each item's download URL (`VrseUb`), falling back to `<baseUrl>=d` / `=dv`,
+  5. streams each download straight to disk. `createWritable()` only commits on close, so an interrupted download leaves no partial file.
 - `src/entrypoints/background.ts` opens the backup page when you click the toolbar icon.
 
 ## Caveats
@@ -47,11 +59,12 @@ Folders use the local capture date. The File System Access API can't set file mo
 
 ## Scripts
 
-| Command            | What it does                         |
-| ------------------ | ------------------------------------ |
-| `vp run dev`       | WXT dev mode                         |
-| `vp run build`     | Production build                     |
-| `vp run zip`       | Zip for the Chrome Web Store         |
-| `vp check`         | Format (oxfmt), lint (oxlint), types |
-| `vp test`          | Unit tests (Vitest via Vite+)        |
-| `vp run typecheck` | `svelte-check` for `.svelte` files   |
+| Command               | What it does                                                   |
+| --------------------- | -------------------------------------------------------------- |
+| `vp run dev`          | WXT dev mode                                                   |
+| `vp run build`        | Production build                                               |
+| `vp run build:bridge` | Build with the dev automation bridge (`src/lib/dev-bridge.ts`) |
+| `vp run zip`          | Zip for the Chrome Web Store                                   |
+| `vp check`            | Format (oxfmt), lint (oxlint), types                           |
+| `vp test`             | Unit tests (Vitest via Vite+)                                  |
+| `vp run typecheck`    | `svelte-check` for `.svelte` files                             |

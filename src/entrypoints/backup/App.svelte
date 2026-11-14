@@ -11,11 +11,27 @@
   let rootGranted = $state(false);
   let photos = $state<GooglePhotos | null>(null);
   let run = $state<BackupRun>();
-  let progress = $state<Progress>({ phase: 'idle', scanned: 0, total: 0, done: 0, failed: 0, bytes: 0 });
+  const emptyProgress = (phase: Progress['phase']): Progress => ({
+    phase,
+    scanned: 0,
+    albumsRead: 0,
+    albumsTotal: 0,
+    total: 0,
+    done: 0,
+    failed: 0,
+    bytes: 0,
+  });
+  let progress = $state<Progress>(emptyProgress('idle'));
   let log = $state<LogLine[]>([]);
-  let opts = $state<BackupOptions>({ concurrency: 3, includeArchived: true, livePhotoVideos: true });
+  let opts = $state<BackupOptions>({
+    concurrency: 3,
+    includeArchived: true,
+    livePhotoVideos: true,
+    albums: true,
+    albumOnlyItems: true,
+  });
 
-  const running = $derived(progress.phase === 'scanning' || progress.phase === 'downloading');
+  const running = $derived(['scanning', 'albums', 'downloading'].includes(progress.phase));
   const percent = $derived(progress.total ? ((progress.done + progress.failed) / progress.total) * 100 : 0);
   const canStart = $derived(!running && !!root && rootGranted && !!photos);
 
@@ -64,7 +80,7 @@
       if (!photos) return;
     }
     log = [];
-    progress = { phase: 'scanning', scanned: 0, total: 0, done: 0, failed: 0, bytes: 0 };
+    progress = emptyProgress('scanning');
     run = new BackupRun(root, photos, $state.snapshot(opts), {
       onProgress: (p) => (progress = p),
       onLog: addLog,
@@ -155,6 +171,11 @@
       </label>
       <label><input type="checkbox" bind:checked={opts.includeArchived} disabled={running} /> Include archived items</label>
       <label><input type="checkbox" bind:checked={opts.livePhotoVideos} disabled={running} /> Save live photo videos</label>
+      <label><input type="checkbox" bind:checked={opts.albums} disabled={running} /> Export albums (manifests in <code>.gphotos-backup/albums/</code>)</label>
+      <label class="sub">
+        <input type="checkbox" bind:checked={opts.albumOnlyItems} disabled={running || !opts.albums} />
+        Also download album photos that aren't in your library (e.g. others' photos in shared albums), into <code>From shared albums/</code>
+      </label>
     </div>
     <div class="row">
       {#if running}
@@ -166,10 +187,15 @@
 
     {#if progress.phase !== 'idle'}
       <div class="progress">
-        <progress max="100" value={progress.phase === 'scanning' ? undefined : percent}></progress>
+        <progress
+          max="100"
+          value={progress.phase === 'scanning' ? undefined : progress.phase === 'albums' ? (progress.albumsRead / (progress.albumsTotal || 1)) * 100 : percent}
+        ></progress>
         <p>
           {#if progress.phase === 'scanning'}
             Scanning library… {progress.scanned.toLocaleString()} items found
+          {:else if progress.phase === 'albums'}
+            Reading albums… {progress.albumsRead} / {progress.albumsTotal}
           {:else}
             {progress.done.toLocaleString()} / {progress.total.toLocaleString()} downloaded
             · {formatBytes(progress.bytes)}

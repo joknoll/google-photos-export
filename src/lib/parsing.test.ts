@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
 import { parseBatchResponse, parseWizData } from "./batchexecute";
-import { parseBulkInfo, parseTimelinePage } from "./gphotos";
+import { parseAlbumItemsPage, parseAlbumsPage, parseBulkInfo, parseTimelinePage } from "./gphotos";
 import { dateFolder, fileNameFromDisposition, sanitizeFileName, withSuffix } from "./paths";
 
 describe("paths", () => {
@@ -88,5 +88,41 @@ describe("gphotos parsers", () => {
     expect(parseBulkInfo(raw)).toEqual([
       { mediaKey: "key1", description: "desc", fileName: "IMG_1.HEIC", size: 4242 },
     ]);
+  });
+
+  it("parses albums", () => {
+    const raw = [
+      [
+        [
+          "albumKey",
+          ["thumb"],
+          null,
+          null,
+          null,
+          null,
+          ["actor"],
+          { 72930366: [null, "Holiday", [], 42, true, "auth"] },
+        ],
+      ],
+      "next",
+    ];
+    expect(parseAlbumsPage(raw)).toEqual({
+      albums: [
+        { mediaKey: "albumKey", title: "Holiday", itemCount: 42, isShared: true, authKey: "auth" },
+      ],
+      nextPageId: "next",
+    });
+  });
+
+  it("parses album items (items at [1], next page at [2])", () => {
+    const raw = [
+      null,
+      [["itemKey", ["thumb"], 1, "dedup", 0, 2, {}]],
+      "p2",
+      ["albumKey", "Holiday"],
+    ];
+    const page = parseAlbumItemsPage(raw);
+    expect(page.nextPageId).toBe("p2");
+    expect(page.items[0]).toMatchObject({ mediaKey: "itemKey", dedupKey: "dedup", timestamp: 1 });
   });
 });

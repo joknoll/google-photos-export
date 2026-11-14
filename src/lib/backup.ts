@@ -1,4 +1,4 @@
-import type { BulkInfo, GooglePhotos, LibraryItem } from "./gphotos";
+import type { Album, AlbumRef, BulkInfo, GooglePhotos, LibraryItem } from "./gphotos";
 import {
   dateFolder,
   extFromMime,
@@ -12,14 +12,20 @@ export interface BackupOptions {
   concurrency: number;
   includeArchived: boolean;
   livePhotoVideos: boolean;
+  /** Write album manifests to `.gphotos-backup/albums/`. */
+  albums: boolean;
+  /** Also download album items that aren't in the library (e.g. others' photos in shared albums). */
+  albumOnlyItems: boolean;
 }
 
-export type Phase = "idle" | "scanning" | "downloading" | "done" | "stopped" | "error";
+export type Phase = "idle" | "scanning" | "albums" | "downloading" | "done" | "stopped" | "error";
 
 export interface Progress {
   phase: Phase;
   /** Items seen in the library so far. */
   scanned: number;
+  albumsRead: number;
+  albumsTotal: number;
   /** Items that need downloading this run. */
   total: number;
   done: number;
@@ -36,6 +42,8 @@ export interface IndexEntry {
   dedupKey: string;
   description?: string;
   savedAt: number;
+  /** Downloaded via an album; not in the library. */
+  albumOnly?: boolean;
 }
 
 interface BackupIndex {
@@ -47,6 +55,20 @@ const META_DIR = ".gphotos-backup";
 const INDEX_FILE = "index.json";
 const INFO_CHUNK = 100;
 const MAX_FAIL_STREAK = 10;
+const ALBUMS_DIR = "albums";
+/** Top-level folder for album items that aren't in the library. */
+const ALBUM_ONLY_DIR = "From shared albums";
+
+interface WorkItem {
+  item: LibraryItem;
+  /** Set for album-only items, which must be fetched in the album's context. */
+  album?: AlbumRef;
+}
+
+interface AlbumContent {
+  album: Album;
+  items: LibraryItem[];
+}
 
 export interface BackupCallbacks {
   onProgress(p: Progress): void;
@@ -55,6 +77,8 @@ export interface BackupCallbacks {
 
 /**
  * Mirrors the Google Photos library into a local folder as `YYYY/MM/<file>`.
+ * Album membership goes to `.gphotos-backup/albums/<title>.json`; album items
+ * outside the library are saved under `From shared albums/YYYY/MM/`.
  *
  * `.gphotos-backup/index.json` maps mediaKey -> local path, so re-runs only
  * download new items. Files are written via createWritable(), which stages to
@@ -66,6 +90,9 @@ export class BackupRun {
   private index: BackupIndex = { version: 1, items: {} };
   /** Lower-cased relative paths already used, to avoid collisions on case-insensitive FSes. */
   private reserved = new Set<string>();
+  /** dedupKey -> index entry; dedupKeys are stable across library and album views. */
+  private byDedup = new Map<string, IndexEntry>();
+  private libraryDedup = new Set<string>();
   private dirCache = new Map<string, Promise<FileSystemDirectoryHandle>>();
   private infoCache = new Map<number, Promise<Map<string, BulkInfo>>>();
   private indexLoaded = false;
@@ -74,6 +101,8 @@ export class BackupRun {
   private progress: Progress = {
     phase: "idle",
     scanned: 0,
+    albumsRead: 0,
+    albumsTotal: 0,
     total: 0,
     done: 0,
     failed: 0,
@@ -97,12 +126,23 @@ export class BackupRun {
       const known = Object.keys(this.index.items).length;
       if (known) this.cb.onLog("info", `Index has ${known} items already backed up.`);
 
-      const pending = await this.scan();
+      const pending: WorkItem[] = (await this.scan()).map((item) => ({ item }));
+      let albums: AlbumContent[] = [];
+      if (this.opts.albums) {
+        albums = await this.readAlbums();
+        if (this.opts.albumOnlyItems) {
+          const extra = this.albumOnlyItems(albums);
+          if (extra.length) this.cb.onLog("info", `${extra.length} new items from albums.`);
+          pending.push(...extra);
+        }
+      }
+
       this.update({ phase: "downloading", total: pending.length });
       this.cb.onLog("info", `${pending.length} new items to download.`);
-
       await this.download(pending);
       await this.flushIndex();
+
+      if (this.opts.albums && !this.abort.signal.aborted) await this.writeAlbumManifests(albums);
       this.update({ phase: this.abort.signal.aborted ? "stopped" : "done" });
       this.cb.onLog("info", this.abort.signal.aborted ? "Stopped." : "Backup complete.");
     } catch (err) {
@@ -159,6 +199,7 @@ export class BackupRun {
     }
     this.indexLoaded = true;
     for (const e of Object.values(this.index.items)) {
+      this.byDedup.set(e.dedupKey, e);
       this.reserved.add(e.path.toLowerCase());
       if (e.livePath) this.reserved.add(e.livePath.toLowerCase());
     }
@@ -179,6 +220,7 @@ export class BackupRun {
 
   private record(mediaKey: string, entry: IndexEntry) {
     this.index.items[mediaKey] = entry;
+    this.byDedup.set(entry.dedupKey, entry);
     if (++this.dirtyCount >= 50) void this.flushIndex();
   }
 
@@ -195,7 +237,9 @@ export class BackupRun {
       for (const item of page.items) {
         if (!item.mediaKey || seen.has(item.mediaKey)) continue;
         seen.add(item.mediaKey);
-        if (!this.index.items[item.mediaKey]) pending.push(item);
+        this.libraryDedup.add(item.dedupKey);
+        if (!this.index.items[item.mediaKey] && !this.byDedup.has(item.dedupKey))
+          pending.push(item);
       }
       this.update({ scanned: seen.size });
       pageId = page.nextPageId;
@@ -203,19 +247,105 @@ export class BackupRun {
     return pending;
   }
 
+  // ---- albums ------------------------------------------------------------
+
+  private async readAlbums(): Promise<AlbumContent[]> {
+    const albums: Album[] = [];
+    let pageId: string | undefined;
+    do {
+      this.abort.signal.throwIfAborted();
+      const page = await this.gp.albumsPage(pageId);
+      albums.push(...page.albums);
+      pageId = page.nextPageId;
+    } while (pageId);
+    this.update({ phase: "albums", albumsRead: 0, albumsTotal: albums.length });
+
+    const result: AlbumContent[] = [];
+    for (const album of albums) {
+      const items: LibraryItem[] = [];
+      pageId = undefined;
+      do {
+        this.abort.signal.throwIfAborted();
+        const page = await this.gp.albumItemsPage(album, pageId);
+        items.push(...page.items);
+        pageId = page.nextPageId;
+      } while (pageId);
+      result.push({ album, items });
+      this.update({ albumsRead: result.length });
+    }
+    this.cb.onLog("info", `Read ${albums.length} albums.`);
+    return result;
+  }
+
+  /** Album items that are neither in the library nor already backed up. */
+  private albumOnlyItems(albums: AlbumContent[]): WorkItem[] {
+    const queued = new Set<string>();
+    const out: WorkItem[] = [];
+    for (const { album, items } of albums) {
+      for (const item of items) {
+        const key = item.dedupKey;
+        if (!key || this.libraryDedup.has(key) || this.byDedup.has(key) || queued.has(key))
+          continue;
+        queued.add(key);
+        out.push({ item, album: { mediaKey: album.mediaKey, authKey: album.authKey } });
+      }
+    }
+    return out;
+  }
+
+  private async writeAlbumManifests(albums: AlbumContent[]) {
+    const meta = await this.root.getDirectoryHandle(META_DIR, { create: true });
+    const dir = await meta.getDirectoryHandle(ALBUMS_DIR, { create: true });
+    const written = new Set<string>();
+    let missing = 0;
+    for (const { album, items } of albums) {
+      let name = `${sanitizeFileName(album.title || "Untitled")}.json`;
+      if (written.has(name.toLowerCase())) name = withSuffix(name, album.mediaKey.slice(-10));
+      written.add(name.toLowerCase());
+
+      const entries = items.map((item) => {
+        const entry = this.byDedup.get(item.dedupKey);
+        if (!entry) missing++;
+        return { path: entry?.path ?? null, dedupKey: item.dedupKey, timestamp: item.timestamp };
+      });
+      const manifest = {
+        title: album.title,
+        mediaKey: album.mediaKey,
+        shared: album.isShared,
+        exportedAt: new Date().toISOString(),
+        items: entries,
+      };
+      const w = await (await dir.getFileHandle(name, { create: true })).createWritable();
+      await w.write(JSON.stringify(manifest, null, 2));
+      await w.close();
+    }
+    // Drop manifests of albums that no longer exist.
+    for await (const [name, handle] of dir.entries()) {
+      if (handle.kind === "file" && name.endsWith(".json") && !written.has(name.toLowerCase())) {
+        await dir.removeEntry(name);
+      }
+    }
+    this.cb.onLog(
+      "info",
+      `Wrote ${albums.length} album manifests` +
+        (missing ? ` (${missing} items not backed up yet).` : "."),
+    );
+  }
+
   // ---- download ----------------------------------------------------------
 
-  private async download(items: LibraryItem[]) {
+  private async download(items: WorkItem[]) {
     let next = 0;
     let failStreak = 0;
     const worker = async () => {
       while (next < items.length && !this.abort.signal.aborted) {
         const i = next++;
-        const item = items[i];
-        if (!item) break;
+        const work = items[i];
+        if (!work) break;
+        const { item } = work;
         try {
           const info = (await this.bulkInfo(items, i)).get(item.mediaKey);
-          await this.withRetry(() => this.backupItem(item, info));
+          await this.withRetry(() => this.backupItem(work, info));
           failStreak = 0;
           this.update({ done: this.progress.done + 1 });
         } catch (err) {
@@ -245,13 +375,13 @@ export class BackupRun {
   }
 
   /** File names/sizes for the chunk containing items[i], fetched once per chunk. */
-  private bulkInfo(items: LibraryItem[], i: number): Promise<Map<string, BulkInfo>> {
+  private bulkInfo(items: WorkItem[], i: number): Promise<Map<string, BulkInfo>> {
     const chunk = Math.floor(i / INFO_CHUNK);
     let p = this.infoCache.get(chunk);
     if (!p) {
       const keys = items
         .slice(chunk * INFO_CHUNK, (chunk + 1) * INFO_CHUNK)
-        .map((it) => it.mediaKey);
+        .map((w) => w.item.mediaKey);
       p = this.gp.bulkInfo(keys).then(
         (infos) => new Map(infos.map((x) => [x.mediaKey, x])),
         (err: unknown) => {
@@ -265,10 +395,11 @@ export class BackupRun {
     return p;
   }
 
-  private async backupItem(item: LibraryItem, info: BulkInfo | undefined) {
-    const [year, month] = dateFolder(item.timestamp, item.timezoneOffset);
-    const dir = await this.dir(year, month);
-    const folder = `${year}/${month}`;
+  private async backupItem({ item, album }: WorkItem, info: BulkInfo | undefined) {
+    const parts = dateFolder(item.timestamp, item.timezoneOffset);
+    if (album) parts.unshift(ALBUM_ONLY_DIR);
+    const dir = await this.dir(parts);
+    const folder = parts.join("/");
 
     // If a previous run wrote this file but the index was lost, adopt it.
     if (info?.fileName && info.size) {
@@ -276,12 +407,12 @@ export class BackupRun {
       const existing = await this.fileSize(dir, name);
       if (existing === info.size && !this.reserved.has(`${folder}/${name}`.toLowerCase())) {
         this.reserved.add(`${folder}/${name}`.toLowerCase());
-        this.record(item.mediaKey, this.entry(item, info, `${folder}/${name}`, existing));
+        this.record(item.mediaKey, this.entry(item, info, `${folder}/${name}`, existing, album));
         return;
       }
     }
 
-    const details = await this.gp.itemDetails(item.mediaKey);
+    const details = await this.gp.itemDetails(item.mediaKey, album);
     const isVideo = item.duration !== undefined;
     const url = details.downloadUrl ?? `${item.thumb}=${isVideo ? "dv" : "d"}`;
     const res = await this.fetchOk(url);
@@ -293,7 +424,7 @@ export class BackupRun {
       fallbackName;
     const name = await this.claimName(dir, folder, sanitizeFileName(rawName), item.mediaKey);
     const size = await this.writeResponse(dir, name, res);
-    const entry = this.entry(item, info, `${folder}/${name}`, size);
+    const entry = this.entry(item, info, `${folder}/${name}`, size, album);
 
     if (this.opts.livePhotoVideos && item.isLivePhoto && details.livePhotoVideoUrl) {
       try {
@@ -319,8 +450,10 @@ export class BackupRun {
     info: BulkInfo | undefined,
     path: string,
     size: number,
+    album: AlbumRef | undefined,
   ): IndexEntry {
     return {
+      ...(album && { albumOnly: true }),
       path,
       size,
       timestamp: item.timestamp,
@@ -395,13 +528,14 @@ export class BackupRun {
     }
   }
 
-  private dir(year: string, month: string): Promise<FileSystemDirectoryHandle> {
-    const key = `${year}/${month}`;
+  private dir(parts: string[]): Promise<FileSystemDirectoryHandle> {
+    const key = parts.join("/");
     let p = this.dirCache.get(key);
     if (!p) {
-      p = this.root
-        .getDirectoryHandle(year, { create: true })
-        .then((y) => y.getDirectoryHandle(month, { create: true }));
+      p = parts.reduce<Promise<FileSystemDirectoryHandle>>(
+        (parent, part) => parent.then((d) => d.getDirectoryHandle(part, { create: true })),
+        Promise.resolve(this.root),
+      );
       this.dirCache.set(key, p);
     }
     return p;

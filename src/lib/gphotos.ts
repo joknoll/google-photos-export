@@ -29,6 +29,21 @@ export interface ItemDetails {
   livePhotoVideoUrl?: string;
 }
 
+export interface Album {
+  mediaKey: string;
+  title: string;
+  itemCount?: number;
+  isShared: boolean;
+  /** Needed to read some shared albums. */
+  authKey?: string;
+}
+
+/** Context needed to fetch an item that is only reachable through an album. */
+export interface AlbumRef {
+  mediaKey: string;
+  authKey?: string;
+}
+
 export interface BulkInfo {
   mediaKey: string;
   fileName?: string;
@@ -54,6 +69,33 @@ export function parseTimelinePage(d: any): TimelinePage {
   return {
     items: (d?.[0] ?? []).map(parseLibraryItem),
     nextPageId: d?.[1] ?? undefined,
+  };
+}
+
+export function parseAlbumsPage(d: any): { albums: Album[]; nextPageId?: string } {
+  return {
+    albums: (d?.[0] ?? []).map((a: any) => {
+      const ext = a?.at(-1)?.[72930366];
+      return {
+        mediaKey: a?.[0],
+        title: ext?.[1] ?? "",
+        itemCount: ext?.[3] ?? undefined,
+        isShared: Boolean(ext?.[4]),
+        authKey: ext?.[5] ?? undefined,
+      };
+    }),
+    nextPageId: d?.[1] ?? undefined,
+  };
+}
+
+/**
+ * Album item keys are album-scoped: `mediaKey` differs from the library's,
+ * so match album items to library items by `dedupKey`.
+ */
+export function parseAlbumItemsPage(d: any): TimelinePage {
+  return {
+    items: (d?.[1] ?? []).map(parseLibraryItem),
+    nextPageId: d?.[2] ?? undefined,
   };
 }
 
@@ -125,8 +167,29 @@ export class GooglePhotos {
     return parseTimelinePage(await this.rpc("lcxiM", [pageId ?? null, null, 500, null, 1, source]));
   }
 
-  async itemDetails(mediaKey: string): Promise<ItemDetails> {
-    return parseItemDetails(await this.rpc("VrseUb", [mediaKey, null, null, null, null]));
+  async albumsPage(pageId: string | undefined) {
+    return parseAlbumsPage(
+      await this.rpc("Z5xsfc", [pageId ?? null, null, null, null, 1, null, null, 100, [2], 5]),
+    );
+  }
+
+  async albumItemsPage(album: AlbumRef, pageId: string | undefined): Promise<TimelinePage> {
+    return parseAlbumItemsPage(
+      await this.rpc("snAcKc", [album.mediaKey, pageId ?? null, null, album.authKey ?? null]),
+    );
+  }
+
+  /** Download URLs; pass `album` for items that are only reachable through an album. */
+  async itemDetails(mediaKey: string, album?: AlbumRef): Promise<ItemDetails> {
+    return parseItemDetails(
+      await this.rpc("VrseUb", [
+        mediaKey,
+        null,
+        album?.authKey ?? null,
+        null,
+        album?.mediaKey ?? null,
+      ]),
+    );
   }
 
   async bulkInfo(mediaKeys: string[]): Promise<BulkInfo[]> {
