@@ -6,9 +6,11 @@ A Chrome extension (WXT + Svelte 5 + Vite+) that copies your whole Google Photos
 
 ```sh
 vp install
-pnpm dev          # opens Chrome with the extension loaded (HMR)
-pnpm build        # -> .output/chrome-mv3, load unpacked via chrome://extensions
+vp run dev        # opens Chrome with the extension loaded (HMR)
+vp run build      # -> .output/chrome-mv3, load unpacked via chrome://extensions
 ```
+
+> Use `vp run <script>` (or `vpr`), not `vp dev`/`vp build`: those are Vite+ built-ins that bypass WXT.
 
 1. Open https://photos.google.com and sign in.
 2. Click the extension's toolbar icon to open the backup page.
@@ -45,11 +47,11 @@ Folders use the local capture date. The File System Access API can't set file mo
 
 ## Scripts
 
-| Command          | What it does                         |
-| ---------------- | ------------------------------------ |
-| `pnpm dev`       | WXT dev mode                         |
-| `pnpm build`     | Production build                     |
-| `pnpm zip`       | Zip for the Chrome Web Store         |
-| `vp check`       | Format (oxfmt), lint (oxlint), types |
-| `vp test`        | Unit tests (Vitest via Vite+)        |
-| `pnpm typecheck` | `svelte-check` for `.svelte` files   |
+| Command            | What it does                         |
+| ------------------ | ------------------------------------ |
+| `vp run dev`       | WXT dev mode                         |
+| `vp run build`     | Production build                     |
+| `vp run zip`       | Zip for the Chrome Web Store         |
+| `vp check`         | Format (oxfmt), lint (oxlint), types |
+| `vp test`          | Unit tests (Vitest via Vite+)        |
+| `vp run typecheck` | `svelte-check` for `.svelte` files   |
