@@ -1,70 +1,52 @@
-# Google Photos Backup
+# Google Photos Export
 
-A Chrome extension (WXT + Svelte 5 + Vite+) that copies your whole Google Photos library into a local folder via the File System Access API.
+A Chrome extension that backs up your Google Photos library to a local folder and can export album membership as JSON.
 
-## Usage
+## Install
+
+Requires Chrome and [Vite+](https://viteplus.dev/). Build the extension from source:
 
 ```sh
+git clone https://github.com/joknoll/google-photos-export.git
+cd google-photos-export
 vp install
-vp run dev        # opens Chrome with the extension loaded (HMR)
-vp run build      # -> .output/chrome-mv3, load unpacked via chrome://extensions
+vp run build
 ```
 
-> Use `vp run <script>` (or `vpr`), not `vp dev`/`vp build`: those are Vite+ built-ins that bypass WXT.
+In Chrome, open `chrome://extensions`, turn on **Developer mode**, click **Load unpacked**, and select `.output/chrome-mv3`.
 
-1. Open https://photos.google.com and sign in.
-2. Click the extension's toolbar icon to open the backup page.
-3. Choose a folder, then click **Start backup**. Keep both tabs open while it runs.
+## Backup
 
-Re-running only downloads items that aren't in the index yet.
+1. Open [Google Photos](https://photos.google.com/) in Chrome and sign in.
+2. Click **Google Photos Backup** in Chrome’s extensions menu to open the backup page.
+3. Choose a local folder and click **Start backup**. Keep the Google Photos and backup tabs open until it finishes.
+
+To continue an interrupted backup or add newer photos, select the same folder again. Keep `.gphotos-backup/index.json`: the extension uses it to skip previously backed-up items. It does not check whether every indexed file is still on disk.
+
+Album export is on by default. It writes one JSON manifest per album, pointing to files in the backup instead of copying them into separate album folders. The option to download items that are only in albums, such as someone else’s photos in a shared album, is also on by default. Both options can be turned off before starting.
 
 ## Output layout
 
 ```
 <folder>/
   2024/07/IMG_1234.HEIC
-  2024/07/IMG_1234.mov          # live photo video (optional)
-  2024/07/IMG_1234 (AF1Qip…).HEIC  # name collision -> mediaKey suffix
-  From shared albums/2024/07/…  # album photos not in your library (optional)
-  .gphotos-backup/index.json    # mediaKey -> path, timestamps, descriptions
-  .gphotos-backup/albums/*.json # one manifest per album: title + local paths
+  2024/07/IMG_1234.mov          # Live Photo video, when downloaded
+  From shared albums/2024/07/…  # items not in your library
+  .gphotos-backup/index.json    # file paths and metadata
+  .gphotos-backup/albums/*.json # album titles and local file paths
 ```
 
-Folders use the local capture date. Album items are matched to local files by `dedupKey`, because album views use different `mediaKey`s than the library.
+Year and month folders use the capture date in the local time zone.
 
-### Fixing file dates
+## File dates
 
-The File System Access API can't set file modification times, so files are dated to when they were downloaded. That's a problem for files without EXIF dates, like WhatsApp images and screenshots. After a backup, run:
+Chrome saves files with their download time as the modification time. To set it to the capture time recorded in the index, run the following from the cloned repository. This is useful for files without an embedded capture date, such as screenshots.
 
 ```sh
 vpx scripts/apply-dates.ts ~/Pictures/Gphotos           # dry run: shows what would change
 vpx scripts/apply-dates.ts ~/Pictures/Gphotos --apply   # set mtimes to capture times
 ```
 
-## How it works
+## Limitations
 
-- `src/entrypoints/photos.content.ts` runs on photos.google.com and forwards RPC calls to Google Photos' internal `batchexecute` API. Because it runs on that page, requests are same-origin and use your session. Request shapes and rpcids come from [Google Photos Toolkit](https://github.com/xob0t/Google-Photos-Toolkit).
-- `src/entrypoints/backup/` is the extension page. It holds the directory handle (stored in IndexedDB) and runs `src/lib/backup.ts`, which:
-  1. lists the timeline (`lcxiM`, 500 items per page),
-  2. fetches file names in batches (`EWgK9e`),
-  3. optionally reads all albums (`Z5xsfc`, `snAcKc`) and queues album items missing from the library,
-  4. gets each item's download URL (`VrseUb`), falling back to `<baseUrl>=d` / `=dv`,
-  5. streams each download straight to disk. `createWritable()` only commits on close, so an interrupted download leaves no partial file.
-- `src/entrypoints/background.ts` opens the backup page when you click the toolbar icon.
-
-## Caveats
-
-- This uses an undocumented internal API, so Google can change it at any time. All index-based parsing is in `src/lib/gphotos.ts`.
-- Chromium only (`showDirectoryPicker`).
-
-## Scripts
-
-| Command               | What it does                                                   |
-| --------------------- | -------------------------------------------------------------- |
-| `vp run dev`          | WXT dev mode                                                   |
-| `vp run build`        | Production build                                               |
-| `vp run build:bridge` | Build with the dev automation bridge (`src/lib/dev-bridge.ts`) |
-| `vp run zip`          | Zip for the Chrome Web Store                                   |
-| `vp check`            | Format (oxfmt), lint (oxlint), types                           |
-| `vp test`             | Unit tests (Vitest via Vite+)                                  |
-| `vp run typecheck`    | `svelte-check` for `.svelte` files                             |
+The extension uses your signed-in browser session and an undocumented Google Photos API. Changes on Google’s side can break backups. The API request formats are based on [Google Photos Toolkit](https://github.com/xob0t/Google-Photos-Toolkit).
