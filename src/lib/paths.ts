@@ -38,11 +38,24 @@ export function withSuffix(name: string, suffix: string): string {
   return `${base} (${suffix})${ext}`;
 }
 
+function localCaptureDate(timestampMs: number, timezoneOffsetMs: number): Date | undefined {
+  const date = new Date(timestampMs + timezoneOffsetMs);
+  return Number.isNaN(date.getTime()) ? undefined : date;
+}
+
 /** Folder for an item, by local capture date: `YYYY/MM`. */
 export function dateFolder(timestampMs: number, timezoneOffsetMs = 0): [string, string] {
-  const d = new Date(timestampMs + timezoneOffsetMs);
-  if (Number.isNaN(d.getTime())) return ["unknown-date", "00"];
+  const d = localCaptureDate(timestampMs, timezoneOffsetMs);
+  if (!d) return ["unknown-date", "00"];
   return [String(d.getUTCFullYear()), String(d.getUTCMonth() + 1).padStart(2, "0")];
+}
+
+/** Prefix for sorting filenames by local capture date: `YYYY-MM-DD_HHMMSS_`. */
+export function captureDatePrefix(timestampMs: number, timezoneOffsetMs = 0): string {
+  const date = localCaptureDate(timestampMs, timezoneOffsetMs);
+  if (!date) return "";
+  // Strip the milliseconds and Z after shifting to local capture time.
+  return `${date.toISOString().slice(0, -5).replace("T", "_").replaceAll(":", "")}_`;
 }
 
 /** Parse the filename from a Content-Disposition header. */

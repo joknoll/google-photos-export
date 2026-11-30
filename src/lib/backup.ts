@@ -2,6 +2,7 @@ import type { Album, AlbumRef, BulkInfo, GooglePhotos, LibraryItem } from "./gph
 import { ShapeError } from "gphotos-api";
 import { formatCount, plural } from "./format";
 import {
+  captureDatePrefix,
   dateFolder,
   extFromMime,
   fileNameFromDisposition,
@@ -131,7 +132,7 @@ export interface BackupCallbacks {
 }
 
 /**
- * Mirrors the Google Photos library into a local folder as `YYYY/MM/<file>`.
+ * Mirrors the Google Photos library as `YYYY/MM/YYYY-MM-DD_HHMMSS_<file>`.
  * Album membership goes to `.gphotos-backup/albums/<title>.json`; album items
  * outside the library are saved under `From shared albums/YYYY/MM/`.
  *
@@ -303,7 +304,7 @@ export class BackupRun {
       );
     if (s.idNames)
       out.push(
-        `${plural(s.idNames, "file")} had no name and ${s.idNames === 1 ? "was" : "were"} saved under ${s.idNames === 1 ? "its" : "their"} ID.`,
+        `${plural(s.idNames, "file")} had no name and ${s.idNames === 1 ? "was" : "were"} saved using ${s.idNames === 1 ? "its" : "their"} ID.`,
       );
     if (many(s.noDownloadUrl))
       out.push(
@@ -577,15 +578,19 @@ export class BackupRun {
     if (album) parts.unshift(ALBUM_ONLY_DIR);
     const dir = await this.dir(parts);
     const folder = parts.join("/");
+    const prefix = captureDatePrefix(item.timestamp, item.timezoneOffset);
 
-    // If a previous run wrote this file but the index was lost, adopt it.
+    // Adopt files left by a previous run, including backups made before date prefixes.
     if (info?.fileName && info.size) {
       const name = sanitizeFileName(info.fileName);
-      const existing = await this.fileSize(dir, name);
-      if (existing === info.size && !this.reserved.has(`${folder}/${name}`.toLowerCase())) {
-        this.reserved.add(`${folder}/${name}`.toLowerCase());
-        this.record(item.mediaKey, this.entry(item, info, `${folder}/${name}`, existing, album));
-        return;
+      for (const candidate of prefix ? [`${prefix}${name}`, name] : [name]) {
+        const existing = await this.fileSize(dir, candidate);
+        const path = `${folder}/${candidate}`;
+        if (existing === info.size && !this.reserved.has(path.toLowerCase())) {
+          this.reserved.add(path.toLowerCase());
+          this.record(item.mediaKey, this.entry(item, info, path, existing, album));
+          return;
+        }
       }
     }
 
@@ -604,7 +609,12 @@ export class BackupRun {
       fileNameFromDisposition(res.headers.get("content-disposition")) ??
       fallbackName;
     if (rawName === fallbackName) this.signals.idNames++;
-    const name = await this.claimName(dir, folder, sanitizeFileName(rawName), item.mediaKey);
+    const name = await this.claimName(
+      dir,
+      folder,
+      `${prefix}${sanitizeFileName(rawName)}`,
+      item.mediaKey,
+    );
     const size = await this.writeResponse(dir, name, res, watch);
     const entry = this.entry(item, info, `${folder}/${name}`, size, album);
 
