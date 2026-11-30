@@ -1,10 +1,13 @@
 # Google Photos Export
 
-A Chrome extension that to back up Google Photos to a local folder and export albums as JSON.
+A Chrome extension that backs up Google Photos to a local folder and exports album lists as JSON.
+
+![Google Photos Backup extension](docs/Screenshot_2026-11-30_18-33-20.png)
 
 ## Install
 
-Requires Chrome and [Vite+](https://viteplus.dev/). Build the extension from source:
+Requires Chrome and [Vite+](https://viteplus.dev/).
+Build the extension from source:
 
 ```sh
 git clone https://github.com/joknoll/google-photos-export.git
@@ -29,20 +32,21 @@ Album export is on by default. It writes one JSON manifest per album, pointing t
 
 ## Files
 
-The selected folder contains the downloaded media, plus a hidden `.gphotos-backup` folder used to track backups:
+The backup folder has two kinds of content: media files organized by capture date, and `.gphotos-backup/` metadata used to resume runs and describe album membership. Album JSON files point to media files; they do not contain copies of them.
 
 ```text
-<backup-folder>/
-  2024/07/IMG_1234.HEIC
-  2024/07/IMG_1234.mov          # Live Photo video, if available
-  From shared albums/2024/07/…  # items found only in albums
-  .gphotos-backup/
-    index.json                  # media-to-file records used to skip items on later runs
-    state.json                  # backup options and last-run summary
-    albums/*.json               # album membership lists that refer to local files
+<backup>/
+├── <year>/<month>/<filename>          media from your library
+├── From shared albums/<year>/<month>/  media found only in albums
+└── .gphotos-backup/
+    ├── index.json                      media records; used to skip items on later runs
+    ├── state.json                      settings and last-run summary
+    └── albums/<album>.json              album membership and paths to media
 ```
 
-Media is organized by capture year and month, using the local time zone. Album JSON files are lists of items and their paths in this backup; they do not duplicate the media. Items found in albums but not in your library are saved separately under `From shared albums`.
+For example, `2024/07/IMG_1234.HEIC` is a library photo; a Live Photo video may sit beside it as `IMG_1234.mov`.
+`From shared albums/2024/07/IMG_5678.jpg` is an item not in your library.
+An album manifest can refer to either file by its path.
 
 ## File dates
 
@@ -55,11 +59,6 @@ vpx scripts/apply-dates.ts ~/Pictures/Gphotos --apply   # set mtimes to capture 
 
 ## Limitations
 
-This extension relies on two things that can affect a backup:
+Requires a signed-in Google Photos session in Chrome. The extension uses Google’s undocumented API, which can change; it checks responses before downloading and stops if they are incompatible. Some changes may only trigger warnings.
 
-- **Your Chrome session:** You must be signed in to Google Photos in Chrome. The extension reads the same library available to that account.
-- **Google’s private API:** Google does not document the API the extension uses and can change it at any time. Each run checks that key responses still have the expected shape before downloading. If that check fails, the backup stops rather than continuing with data it cannot interpret reliably. Other changes may only produce warnings, for example when a filename or Live Photo video is missing.
-
-The backup index helps avoid downloading items again, but it is not a file-integrity check: if a file recorded in `index.json` is deleted or moved, selecting the same folder will not automatically restore it. Keep the index to resume backups and add newer items; deleting it makes the extension treat the library as new.
-
-For API diagnostics and recovery guidance, see [`packages/gphotos-api`](packages/gphotos-api/README.md). The **Compatibility** card can check API behavior against the signed-in account.
+The index prevents repeat downloads but does not verify files still exist. Keep it to resume a backup; deleting it starts a fresh one. For API diagnostics, see [`packages/gphotos-api`](packages/gphotos-api/README.md) or run the **Compatibility** check in the extension.
