@@ -1,6 +1,6 @@
 # Google Photos Export
 
-A Chrome extension that backs up your Google Photos library to a local folder and can export album membership as JSON.
+A Chrome extension that to back up Google Photos to a local folder and export albums as JSON.
 
 ## Install
 
@@ -49,4 +49,6 @@ vpx scripts/apply-dates.ts ~/Pictures/Gphotos --apply   # set mtimes to capture 
 
 ## Limitations
 
-The extension uses your signed-in browser session and an undocumented Google Photos API. Changes on Google’s side can break backups. The API request formats are based on [Google Photos Toolkit](https://github.com/xob0t/Google-Photos-Toolkit).
+The extension uses your signed-in browser session and an undocumented Google Photos API.
+Changes on Google’s side can break backups.
+The API request formats are based on [Google Photos Toolkit](https://github.com/xob0t/Google-Photos-Toolkit).
