@@ -36,6 +36,8 @@ jobs:
           name: extension
           path: .output/photo-backup-*.zip
           if-no-files-found: error
+          # .output is a hidden directory, which upload-artifact skips by default.
+          include-hidden-files: true
 
   # The build image has no gh CLI.
   release:
