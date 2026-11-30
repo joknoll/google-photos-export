@@ -17,27 +17,32 @@ In Chrome, open `chrome://extensions`, turn on **Developer mode**, click **Load 
 
 ## Backup
 
-1. Open [Google Photos](https://photos.google.com/) in Chrome and sign in.
-2. Click **Google Photos Backup** in Chrome’s extensions menu to open the backup page.
-3. Choose a local folder and click **Start backup**. Keep the Google Photos and backup tabs open until it finishes. Progress also shows in the tab title and on the toolbar icon.
+1. Click **Google Photos Backup** in Chrome’s extensions menu. The backup opens in the side panel.
+2. If Google Photos isn't open yet, click **Open Google Photos** and sign in. The tab opens in a **Photos Backup** tab group, so you can tell which tab the backup uses.
+3. Choose a local folder and click **Start backup**. Keep the side panel and the Google Photos tab open until it finishes. Progress also shows on the toolbar icon.
+
+For a long first backup, **Open in a tab** at the bottom of the panel opens the backup in its own tab instead. Only one backup runs at a time; other windows show that one is in progress. While a backup runs, Chrome's Memory Saver won't unload the Google Photos tab.
 
 To continue an interrupted backup or add newer photos, select the same folder again. Keep `.gphotos-backup/index.json`: the extension uses it to skip previously backed-up items. It does not check whether every indexed file is still on disk.
 
 Album export is on by default. It writes one JSON manifest per album, pointing to files in the backup instead of copying them into separate album folders. The option to download items that are only in albums, such as someone else’s photos in a shared album, is also on by default. Both can be turned off under **What to back up**. Settings are saved in the backup folder (`.gphotos-backup/state.json`), together with a summary of the last run.
 
-## Output layout
+## Files
 
-```
-<folder>/
+The selected folder contains the downloaded media, plus a hidden `.gphotos-backup` folder used to track backups:
+
+```text
+<backup-folder>/
   2024/07/IMG_1234.HEIC
-  2024/07/IMG_1234.mov          # Live Photo video, when downloaded
-  From shared albums/2024/07/…  # items not in your library
-  .gphotos-backup/index.json    # file paths and metadata
-  .gphotos-backup/state.json    # settings and last run summary
-  .gphotos-backup/albums/*.json # album titles and local file paths
+  2024/07/IMG_1234.mov          # Live Photo video, if available
+  From shared albums/2024/07/…  # items found only in albums
+  .gphotos-backup/
+    index.json                  # media-to-file records used to skip items on later runs
+    state.json                  # backup options and last-run summary
+    albums/*.json               # album membership lists that refer to local files
 ```
 
-Year and month folders use the capture date in the local time zone.
+Media is organized by capture year and month, using the local time zone. Album JSON files are lists of items and their paths in this backup; they do not duplicate the media. Items found in albums but not in your library are saved separately under `From shared albums`.
 
 ## File dates
 
@@ -50,11 +55,11 @@ vpx scripts/apply-dates.ts ~/Pictures/Gphotos --apply   # set mtimes to capture 
 
 ## Limitations
 
-The extension uses your signed-in browser session and an undocumented Google Photos API.
-Changes on Google’s side can break backups.
-Before downloading anything, each backup checks that the API still returns what the extension expects, and stops with an error if not.
-After a backup, warnings point out signs of smaller changes, such as missing file names or Live Photo videos.
-The API request formats are based on [Google Photos Toolkit](https://github.com/xob0t/Google-Photos-Toolkit).
+This extension relies on two things that can affect a backup:
 
-The API client lives in [`packages/gphotos-api`](packages/gphotos-api/README.md),
-along with how to detect and fix API changes. The **Compatibility** card on the backup page checks the API against your own library.
+- **Your Chrome session:** You must be signed in to Google Photos in Chrome. The extension reads the same library available to that account.
+- **Google’s private API:** Google does not document the API the extension uses and can change it at any time. Each run checks that key responses still have the expected shape before downloading. If that check fails, the backup stops rather than continuing with data it cannot interpret reliably. Other changes may only produce warnings, for example when a filename or Live Photo video is missing.
+
+The backup index helps avoid downloading items again, but it is not a file-integrity check: if a file recorded in `index.json` is deleted or moved, selecting the same folder will not automatically restore it. Keep the index to resume backups and add newer items; deleting it makes the extension treat the library as new.
+
+For API diagnostics and recovery guidance, see [`packages/gphotos-api`](packages/gphotos-api/README.md). The **Compatibility** card can check API behavior against the signed-in account.

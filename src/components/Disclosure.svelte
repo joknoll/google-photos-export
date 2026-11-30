@@ -143,4 +143,17 @@
   .body {
     padding: 0 8px 12px;
   }
+  /* Long summaries (e.g. settings) stay at two lines. */
+  .summary {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+  }
+  @media (max-width: 480px) {
+    .header {
+      gap: 12px;
+      padding: 14px 16px;
+    }
+  }
 </style>

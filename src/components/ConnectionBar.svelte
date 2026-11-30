@@ -1,7 +1,7 @@
 <script lang="ts">
   import Button from "./Button.svelte";
   import Icon from "./Icon.svelte";
-  import { PHOTOS_URL } from "@/lib/gphotos";
+  import { openPhotosTab } from "@/lib/gphotos";
 
   let {
     photosConnected,
@@ -33,7 +33,7 @@
     </div>
     {#if !photosConnected && showOpenPhotos}
       <div class="actions">
-        <Button variant="tonal" href={PHOTOS_URL} icon="openInNew">Open Google Photos</Button>
+        <Button variant="tonal" icon="openInNew" onclick={() => void openPhotosTab()}><span>Open<span class="wide">{" "}Google Photos</span></span></Button>
       </div>
     {/if}
   </div>
@@ -61,7 +61,7 @@
     </div>
     {#if folderName}
       <div class="actions">
-        <Button variant="text" onclick={onChooseFolder} disabled={running}>Change folder</Button>
+        <Button variant="text" onclick={onChooseFolder} disabled={running}><span>Change<span class="wide">{" "}folder</span></span></Button>
       </div>
     {/if}
   </div>
@@ -154,6 +154,40 @@
     .arrow {
       justify-self: center;
       rotate: 90deg;
+    }
+  }
+  /* Side panel: one card with two rows, short button labels. */
+  @media (max-width: 480px) {
+    .pair {
+      gap: 0;
+      border-radius: var(--shape-xl);
+      background: var(--surface-container-low);
+      box-shadow: inset 0 0 0 1px var(--outline-variant);
+    }
+    .tile {
+      flex-wrap: nowrap;
+      align-items: center;
+      gap: 12px;
+      padding: 12px 12px 12px 16px;
+      background: none;
+      box-shadow: none;
+      border-radius: 0;
+    }
+    .tile + .arrow + .tile {
+      border-top: 1px solid var(--outline-variant);
+    }
+    .arrow {
+      display: none;
+    }
+    .avatar {
+      width: 36px;
+      height: 36px;
+    }
+    .text {
+      flex: 1 1 0;
+    }
+    .wide {
+      display: none;
     }
   }
 </style>

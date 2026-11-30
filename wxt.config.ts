@@ -9,7 +9,9 @@ export default defineConfig({
     description: "Back up your Google Photos library to a local folder.",
     action: { default_title: "Open Google Photos Backup" },
     // `scripting` lets us inject the content script into Photos tabs opened before install.
-    permissions: ["scripting"],
+    // `tabGroups` keeps the Google Photos tab in a "Photos Backup" group.
+    // (`sidePanel` is added by WXT for the sidepanel entrypoint.)
+    permissions: ["scripting", "tabGroups"],
     // Download hosts seen so far: photos.fife.usercontent.google.com (photos),
     // video-downloads.googleusercontent.com (videos), lh3.google.com (unedited originals).
     host_permissions: [

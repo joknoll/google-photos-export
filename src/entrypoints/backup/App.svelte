@@ -8,7 +8,7 @@
     type BackupOptions,
     type BackupSummary,
   } from "@/lib/backup-state";
-  import { GooglePhotos, PHOTOS_URL } from "@/lib/gphotos";
+  import { GooglePhotos, keepTabLoaded, openPhotosTab } from "@/lib/gphotos";
   import { hasPermission, loadRootHandle, saveRootHandle } from "@/lib/handle-store";
   import { DEV_BRIDGE, isDevMessage } from "@/lib/dev-bridge";
   import {
@@ -27,10 +27,17 @@
   import RunStages from "@/components/RunStages.svelte";
   import SettingsCard from "@/components/SettingsCard.svelte";
 
+  /** "panel" in Chrome's side panel, "tab" as a full page. */
+  let { mode = "tab" }: { mode?: "panel" | "tab" } = $props();
+
   type StagePhase = Extract<Phase, "scanning" | "albums" | "downloading" | "manifests">;
   const STAGES: Phase[] = ["scanning", "albums", "downloading", "manifests"];
+  /** Held while a backup runs, so the side panel and a tab can't run two at once. */
+  const RUN_LOCK = "gphotos-backup-run";
 
   let loaded = $state(false);
+  /** Another window, panel or tab of this extension is running a backup. */
+  let busyElsewhere = $state(false);
   let root = $state<FileSystemDirectoryHandle>();
   let rootGranted = $state(false);
   let photos = $state<GooglePhotos | null>(null);
@@ -48,13 +55,22 @@
   const finished = $derived(["done", "stopped", "error"].includes(progress.phase));
   const hasBackup = $derived(!!summary && summary.items > 0);
 
-  type View = "loading" | "needsFolder" | "needsPermission" | "needsPhotos" | "ready" | "running";
+  type View =
+    | "loading"
+    | "busyElsewhere"
+    | "needsFolder"
+    | "needsPermission"
+    | "needsPhotos"
+    | "ready"
+    | "running";
   const view = $derived<View>(
     running
       ? "running"
       : !loaded
         ? "loading"
-        : !root
+        : busyElsewhere
+          ? "busyElsewhere"
+          : !root
           ? "needsFolder"
           : !rootGranted
             ? "needsPermission"
@@ -132,7 +148,25 @@
       );
   }
 
-  async function start() {
+  /** Show "running elsewhere" until that backup ends, then refresh. */
+  async function watchOtherRuns() {
+    const { held } = await navigator.locks.query();
+    if (busyElsewhere || running || !held?.some((l) => l.name === RUN_LOCK)) return;
+    busyElsewhere = true;
+    // Granted as soon as the other backup releases it.
+    await navigator.locks.request(RUN_LOCK, () => {});
+    busyElsewhere = false;
+    await loadSummary();
+  }
+
+  function start() {
+    return navigator.locks.request(RUN_LOCK, { ifAvailable: true }, async (lock) => {
+      if (!lock) return void watchOtherRuns();
+      await runBackup();
+    });
+  }
+
+  async function runBackup() {
     if (!root || !photos) return;
     if (!(await hasPermission(root, true))) {
       rootGranted = false;
@@ -158,8 +192,22 @@
       },
       onLog: addLog,
     });
-    await run.run();
+    const restoreTab = await keepTabLoaded(photos.tabId);
+    try {
+      await run.run();
+    } finally {
+      await restoreTab();
+    }
     await loadSummary();
+  }
+
+  async function openInTab() {
+    await browser.tabs.create({ url: browser.runtime.getURL("/backup.html") });
+  }
+
+  async function openInSidePanel() {
+    const { id } = await browser.windows.getCurrent();
+    if (id !== undefined) await browser.sidePanel.open({ windowId: id });
   }
 
   // ---- primary action ------------------------------------------------------
@@ -174,7 +222,7 @@
       case "needsPermission":
         return { label: "Allow access", icon: "lock", onclick: grantAccess };
       case "needsPhotos":
-        return { label: "Open Google Photos", icon: "openInNew", href: PHOTOS_URL };
+        return { label: "Open Google Photos", icon: "openInNew", onclick: () => void openPhotosTab() };
       case "ready": {
         const stopped = progress.phase === "stopped";
         const retry = progress.phase === "error" || (progress.phase === "done" && progress.failed > 0);
@@ -299,6 +347,7 @@
       if (root) rootGranted = await hasPermission(root);
       await Promise.all([loadSummary(), findPhotosTab()]);
       loaded = true;
+      await watchOtherRuns();
     })();
 
     // Notice Photos tabs opening/closing.
@@ -314,6 +363,7 @@
 
     // Coming back to this tab: permissions or tabs may have changed meanwhile.
     const onVisible = () => {
+      if (document.visibilityState === "visible") void watchOtherRuns();
       if (document.visibilityState !== "visible" || running) return;
       void findPhotosTab();
       if (root)
@@ -399,12 +449,18 @@
   {/if}
 {/snippet}
 
-<header class="top-bar">
-  <span class="mark" aria-hidden="true"><Icon name="cloudDownload" size={22} /></span>
-  <h1 class="title-large">Google Photos Backup</h1>
-</header>
+<!-- In the side panel, Chrome's panel header already shows the name. -->
+{#if mode === "tab"}
+  <header class="top-bar">
+    <span class="mark" aria-hidden="true"><Icon name="cloudDownload" size={22} /></span>
+    <h1 class="title-large">Google Photos Backup</h1>
+    <button type="button" class="icon-btn m3-layer" title="Open in the side panel" onclick={openInSidePanel}>
+      <Icon name="sidePanel" size={20} />
+    </button>
+  </header>
+{/if}
 
-<main>
+<main class:panel={mode === "panel"}>
   <ConnectionBar
     photosConnected={!!photos}
     showOpenPhotos={view !== "needsPhotos"}
@@ -453,7 +509,15 @@
       </div>
       <p class="keep-open body-medium">
         <Icon name="info" size={18} />
-        Keep this tab and the Google Photos tab open until the backup finishes.
+        {mode === "panel"
+          ? "Keep this panel and the Google Photos tab open until the backup finishes."
+          : "Keep this tab and the Google Photos tab open until the backup finishes."}
+      </p>
+    {:else if view === "busyElsewhere"}
+      <h2 class="headline-small">A backup is running elsewhere</h2>
+      <p class="body-large muted">
+        Another {mode === "panel" ? "tab or window" : "window or the side panel"} is backing up. This page
+        updates when it finishes.
       </p>
     {:else if view === "needsFolder"}
       <h2 class="headline-small">Back up to this computer</h2>
@@ -486,7 +550,7 @@
 
     {#if view === "needsPhotos"}
       <p class="body-medium muted">
-        Sign in to Google Photos if prompted, then return to this tab.
+        Sign in to Google Photos if prompted{mode === "panel" ? "." : ", then return to this tab."}
       </p>
     {/if}
 
@@ -515,8 +579,14 @@
   </section>
 
   <SettingsCard bind:opts disabled={running} onchange={saveOptions} />
-  <CompatCard {photos} disabled={running} />
+  <CompatCard {photos} disabled={running || busyElsewhere} />
   <ActivityLog {log} />
+
+  {#if mode === "panel"}
+    <footer>
+      <Button variant="text" icon="openInNew" onclick={() => void openInTab()}>Open in a tab</Button>
+    </footer>
+  {/if}
 </main>
 
 <style>
@@ -527,6 +597,18 @@
     max-width: 840px;
     margin: 0 auto;
     padding: 16px 24px 8px;
+  }
+  .icon-btn {
+    margin-left: auto;
+    width: 40px;
+    height: 40px;
+    display: grid;
+    place-items: center;
+    border: none;
+    border-radius: var(--shape-full);
+    background: none;
+    color: var(--on-surface-variant);
+    cursor: pointer;
   }
   .top-bar h1 {
     margin: 0;
@@ -554,12 +636,49 @@
     display: grid;
     gap: 16px;
   }
+  main.panel {
+    padding-top: 16px;
+    padding-bottom: 16px;
+  }
   @media (max-width: 560px) {
     .top-bar,
     main {
       padding-left: 16px;
       padding-right: 16px;
     }
+  }
+  /* Side panel and other narrow windows. */
+  @media (max-width: 480px) {
+    main {
+      padding-left: 12px;
+      padding-right: 12px;
+      gap: 12px;
+    }
+    .status {
+      padding: 20px;
+    }
+    .status :global(.headline-small) {
+      font-size: 1.25rem;
+      line-height: 1.75rem;
+    }
+    .status :global(.body-large) {
+      font-size: 0.875rem;
+      line-height: 1.25rem;
+    }
+    .status :global(.display-small) {
+      font-size: 1.75rem;
+      line-height: 2.25rem;
+    }
+    .actions {
+      margin-top: 12px;
+    }
+    .stages {
+      padding: 16px;
+    }
+  }
+  footer {
+    display: flex;
+    justify-content: center;
   }
   .status {
     display: flex;

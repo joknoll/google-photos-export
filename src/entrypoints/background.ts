@@ -13,8 +13,8 @@ async function openBackupPage(focus = true) {
 }
 
 export default defineBackground(() => {
-  // Toolbar button opens (or focuses) the backup page.
-  browser.action.onClicked.addListener(() => openBackupPage());
+  // The toolbar button opens the side panel; the page can open itself in a tab from there.
+  void browser.sidePanel.setPanelBehavior({ openPanelOnActionClick: true });
 
   if (DEV_BRIDGE) {
     // After a bridge-triggered reload, bring the backup page back.

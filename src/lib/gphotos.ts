@@ -20,6 +20,8 @@ export type {
 } from "gphotos-api";
 
 export const PHOTOS_URL = "https://photos.google.com/";
+/** Title of the tab group the extension keeps its Google Photos tab in. */
+export const GROUP_TITLE = "Photos Backup";
 
 /** Most recent raw payload per rpcid, for recording fixtures and diagnostics. */
 export interface RawSample {
@@ -43,7 +45,7 @@ export class GooglePhotos extends GooglePhotosApi {
   /** Called with parse problems that didn't stop the call. */
   onIssues?: (rpc: string, issues: Issue[]) => void;
 
-  constructor(private tabId: number) {
+  constructor(readonly tabId: number) {
     super((rpcid, data) => sendToTab(tabId, { type: "rpc", rpcid, data }), {
       onRaw: (rpcid, request, response) => {
         const list = this.samples.get(rpcid) ?? [];
@@ -57,6 +59,11 @@ export class GooglePhotos extends GooglePhotosApi {
   /** Find a Google Photos tab, injecting the content script if it predates the extension. */
   static async connect(): Promise<GooglePhotos | null> {
     const tabs = await browser.tabs.query({ url: `${PHOTOS_URL}*` });
+    // Prefer the tab in our own group, if there is one.
+    const groups = new Set(
+      (await browser.tabGroups.query({ title: GROUP_TITLE }).catch(() => [])).map((g) => g.id),
+    );
+    tabs.sort((a, b) => Number(groups.has(b.groupId ?? -1)) - Number(groups.has(a.groupId ?? -1)));
     for (const tab of tabs) {
       if (tab.id === undefined || tab.discarded) continue;
       const gp = new GooglePhotos(tab.id);
@@ -120,4 +127,41 @@ async function fetchFile(url: string): Promise<FetchedFile> {
   const reader = res.body.getReader();
   for (let r = await reader.read(); !r.done; r = await reader.read()) size += r.value.byteLength;
   return { fileName, size };
+}
+
+/**
+ * Open Google Photos in this window, inside the extension's tab group
+ * (created on first use), so it's clear which tab the backup talks to.
+ */
+export async function openPhotosTab(): Promise<void> {
+  const win = await browser.windows.getCurrent();
+  const tab = await browser.tabs.create({ url: PHOTOS_URL, windowId: win.id, active: true });
+  if (tab.id === undefined || win.id === undefined) return;
+  try {
+    const [existing] = await browser.tabGroups.query({ windowId: win.id, title: GROUP_TITLE });
+    const groupId = await browser.tabs.group({
+      tabIds: [tab.id],
+      ...(existing ? { groupId: existing.id } : { createProperties: { windowId: win.id } }),
+    });
+    await browser.tabGroups.update(groupId, { title: GROUP_TITLE, color: "blue" });
+  } catch {
+    // Grouping is cosmetic; the tab works without it (e.g. in a popup window).
+  }
+}
+
+/**
+ * Stop Chrome's Memory Saver from unloading the tab while a backup needs it.
+ * Returns a function that restores the previous setting.
+ */
+export async function keepTabLoaded(tabId: number): Promise<() => Promise<void>> {
+  try {
+    const { autoDiscardable } = await browser.tabs.get(tabId);
+    if (autoDiscardable === false) return async () => {};
+    await browser.tabs.update(tabId, { autoDiscardable: false });
+    return async () => {
+      await browser.tabs.update(tabId, { autoDiscardable: true }).catch(() => {});
+    };
+  } catch {
+    return async () => {};
+  }
 }

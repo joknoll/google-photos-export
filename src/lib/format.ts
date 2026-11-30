@@ -22,7 +22,7 @@ const fullDate = new Intl.DateTimeFormat(undefined, { dateStyle: "medium" });
 const BYTE_UNITS = ["byte", "kilobyte", "megabyte", "gigabyte", "terabyte"] as const;
 const byteFormats = new Map<string, Intl.NumberFormat>();
 
-/** 1536 -> "1.5 kB" (binary steps, as file managers on most systems show). */
+/** 1536 -> "1.5 kB" (binary steps, as file managers on most systems show). Never breaks across lines. */
 export function formatBytes(n: number): string {
   let i = 0;
   while (n >= 1024 && i < BYTE_UNITS.length - 1) {
@@ -41,7 +41,7 @@ export function formatBytes(n: number): string {
     });
     byteFormats.set(key, fmt);
   }
-  return fmt.format(n);
+  return fmt.format(n).replaceAll(" ", "\u00a0");
 }
 
 export const formatCount = (n: number) => count.format(n);
