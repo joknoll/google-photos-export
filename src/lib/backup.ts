@@ -7,30 +7,65 @@ import {
   splitExt,
   withSuffix,
 } from "./paths";
+import {
+  ALBUMS_DIR,
+  INDEX_FILE,
+  META_DIR,
+  failureReason,
+  writeState,
+  type BackupOptions,
+  type RunRecord,
+} from "./backup-state";
 
-export interface BackupOptions {
-  concurrency: number;
-  includeArchived: boolean;
-  livePhotoVideos: boolean;
-  /** Write album manifests to `.gphotos-backup/albums/`. */
-  albums: boolean;
-  /** Also download album items that aren't in the library (e.g. others' photos in shared albums). */
-  albumOnlyItems: boolean;
-}
+export type { BackupOptions } from "./backup-state";
 
-export type Phase = "idle" | "scanning" | "albums" | "downloading" | "done" | "stopped" | "error";
+export type Phase =
+  | "idle"
+  | "scanning"
+  | "albums"
+  | "downloading"
+  | "manifests"
+  | "done"
+  | "stopped"
+  | "error";
 
 export interface Progress {
   phase: Phase;
+  startedAt: number;
   /** Items seen in the library so far. */
   scanned: number;
+  /** New library items found by the scan. */
+  newFromLibrary: number;
   albumsRead: number;
   albumsTotal: number;
+  /** New items found only in albums (when downloading album-only items). */
+  newFromAlbums: number;
   /** Items that need downloading this run. */
   total: number;
   done: number;
   failed: number;
+  /** Failed items grouped by short reason. */
+  failures: Record<string, number>;
   bytes: number;
+  /** Set when phase is "error". */
+  error?: string;
+}
+
+export function emptyProgress(phase: Phase = "idle"): Progress {
+  return {
+    phase,
+    startedAt: Date.now(),
+    scanned: 0,
+    newFromLibrary: 0,
+    albumsRead: 0,
+    albumsTotal: 0,
+    newFromAlbums: 0,
+    total: 0,
+    done: 0,
+    failed: 0,
+    failures: {},
+    bytes: 0,
+  };
 }
 
 export interface IndexEntry {
@@ -51,11 +86,8 @@ interface BackupIndex {
   items: Record<string, IndexEntry>;
 }
 
-const META_DIR = ".gphotos-backup";
-const INDEX_FILE = "index.json";
 const INFO_CHUNK = 100;
 const MAX_FAIL_STREAK = 10;
-const ALBUMS_DIR = "albums";
 /** Top-level folder for album items that aren't in the library. */
 const ALBUM_ONLY_DIR = "From shared albums";
 
@@ -98,16 +130,7 @@ export class BackupRun {
   private indexLoaded = false;
   private dirtyCount = 0;
   private flushing: Promise<void> = Promise.resolve();
-  private progress: Progress = {
-    phase: "idle",
-    scanned: 0,
-    albumsRead: 0,
-    albumsTotal: 0,
-    total: 0,
-    done: 0,
-    failed: 0,
-    bytes: 0,
-  };
+  private progress: Progress = emptyProgress();
 
   constructor(
     private root: FileSystemDirectoryHandle,
@@ -127,11 +150,17 @@ export class BackupRun {
       if (known) this.cb.onLog("info", `Index has ${known} items already backed up.`);
 
       const pending: WorkItem[] = (await this.scan()).map((item) => ({ item }));
+      this.update({ newFromLibrary: pending.length });
+      this.cb.onLog(
+        "info",
+        `Library has ${this.progress.scanned} items, ${pending.length} not backed up yet.`,
+      );
       let albums: AlbumContent[] = [];
       if (this.opts.albums) {
         albums = await this.readAlbums();
         if (this.opts.albumOnlyItems) {
           const extra = this.albumOnlyItems(albums);
+          this.update({ newFromAlbums: extra.length });
           if (extra.length) this.cb.onLog("info", `${extra.length} new items from albums.`);
           pending.push(...extra);
         }
@@ -142,7 +171,10 @@ export class BackupRun {
       await this.download(pending);
       await this.flushIndex();
 
-      if (this.opts.albums && !this.abort.signal.aborted) await this.writeAlbumManifests(albums);
+      if (this.opts.albums && !this.abort.signal.aborted) {
+        this.update({ phase: "manifests" });
+        await this.writeAlbumManifests(albums);
+      }
       this.update({ phase: this.abort.signal.aborted ? "stopped" : "done" });
       this.cb.onLog("info", this.abort.signal.aborted ? "Stopped." : "Backup complete.");
     } catch (err) {
@@ -152,10 +184,28 @@ export class BackupRun {
         this.update({ phase: "stopped" });
         this.cb.onLog("info", "Stopped.");
       } else {
-        this.update({ phase: "error" });
+        this.update({ phase: "error", error: err instanceof Error ? err.message : String(err) });
         this.cb.onLog("error", String(err));
       }
     }
+    if (this.indexLoaded) await this.saveRunRecord().catch(() => {});
+  }
+
+  private saveRunRecord() {
+    const p = this.progress;
+    const lastRun: RunRecord = {
+      startedAt: p.startedAt,
+      finishedAt: Date.now(),
+      result: p.phase === "done" ? "done" : p.phase === "error" ? "error" : "stopped",
+      scanned: p.scanned,
+      total: p.total,
+      downloaded: p.done,
+      failed: p.failed,
+      bytes: p.bytes,
+      albums: p.albumsTotal,
+      ...(p.error && { error: p.error }),
+    };
+    return writeState(this.root, { options: this.opts, lastRun });
   }
 
   private lastEmit = 0;
@@ -350,7 +400,10 @@ export class BackupRun {
           this.update({ done: this.progress.done + 1 });
         } catch (err) {
           if (this.abort.signal.aborted) return;
-          this.update({ failed: this.progress.failed + 1 });
+          const reason = failureReason(err);
+          const failures = { ...this.progress.failures };
+          failures[reason] = (failures[reason] ?? 0) + 1;
+          this.update({ failed: this.progress.failed + 1, failures });
           this.cb.onLog("error", `${item.mediaKey}: ${String(err)}`);
           // Something systematic is wrong (permissions, session); don't grind through the library.
           if (++failStreak >= MAX_FAIL_STREAK) {

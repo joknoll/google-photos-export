@@ -1,153 +1,229 @@
+/*
+ * Material 3 tokens with the Google Photos (GM3) palette. Component styles are
+ * adapted from m3-svelte (https://github.com/KTibow/m3-svelte), rewritten in
+ * plain CSS so the build doesn't need its Vite CSS-mixin plugin.
+ */
+@import "@fontsource-variable/google-sans-flex/wght.css";
+
 :root {
   color-scheme: light dark;
-  --bg: #f6f7f9;
-  --card: #fff;
-  --text: #1f2328;
-  --muted: #656d76;
-  --border: #d0d7de;
-  --accent: #1a73e8;
-  --ok: #1a7f37;
-  --warn: #9a6700;
-  --error: #cf222e;
-  font-family: system-ui, sans-serif;
+
+  /* Brand accents (the Photos pinwheel) */
+  --brand-red: #ea4335;
+  --brand-yellow: #fbbc04;
+  --brand-green: #34a853;
+  --brand-blue: #4285f4;
+
+  --primary: #0b57d0;
+  --on-primary: #ffffff;
+  --primary-container: #d3e3fd;
+  --on-primary-container: #041e49;
+  --secondary-container: #c2e7ff;
+  --on-secondary-container: #001d35;
+  --surface: #ffffff;
+  --surface-container-low: #f8fafd;
+  --surface-container: #f0f4f9;
+  --surface-container-high: #e9eef6;
+  --surface-container-highest: #dde3ea;
+  --on-surface: #1f1f1f;
+  --on-surface-variant: #444746;
+  --outline: #747775;
+  --outline-variant: #c4c7c5;
+  --error: #b3261e;
+  --error-container: #f9dedc;
+  --on-error-container: #410e0b;
+  --success: #146c2e;
+  --success-container: #c4eed0;
+  --on-success-container: #072711;
+  --warning: #7a5900;
+  --warning-container: #ffefc9;
+  --on-warning-container: #261a00;
+  --shadow: #000000;
+
+  --shape-xs: 4px;
+  --shape-s: 8px;
+  --shape-m: 12px;
+  --shape-l: 16px;
+  --shape-xl: 28px;
+  --shape-full: 9999px;
+
+  --elevation-1: 0 1px 2px 0 rgb(0 0 0 / 0.3), 0 1px 3px 1px rgb(0 0 0 / 0.15);
+
+  --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+  --ease-fast-spatial: linear(
+    0,
+    0.02,
+    0.07,
+    0.15,
+    0.25 7.8%,
+    0.65 15.5%,
+    0.81,
+    0.93,
+    1.015,
+    1.07 29.9%,
+    1.09,
+    1.092 38.3%,
+    1.015 55.9%,
+    0.99 66.2%,
+    1
+  );
+
+  --font: "Google Sans Flex Variable", "Google Sans", Roboto, system-ui, sans-serif;
+  --font-mono: ui-monospace, "Roboto Mono", monospace;
+
+  font-family: var(--font);
+  font-size: 16px;
   line-height: 1.5;
+  accent-color: var(--primary);
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --bg: #0d1117;
-    --card: #161b22;
-    --text: #e6edf3;
-    --muted: #8d96a0;
-    --border: #30363d;
-    --accent: #4f9cf9;
-    --ok: #3fb950;
-    --warn: #d29922;
-    --error: #f85149;
+    --primary: #a8c7fa;
+    --on-primary: #062e6f;
+    --primary-container: #0842a0;
+    --on-primary-container: #d3e3fd;
+    --secondary-container: #004a77;
+    --on-secondary-container: #c2e7ff;
+    --surface: #131314;
+    --surface-container-low: #1b1b1c;
+    --surface-container: #1e1f20;
+    --surface-container-high: #282a2c;
+    --surface-container-highest: #333537;
+    --on-surface: #e3e3e3;
+    --on-surface-variant: #c4c7c5;
+    --outline: #8e918f;
+    --outline-variant: #444746;
+    --error: #f2b8b5;
+    --error-container: #8c1d18;
+    --on-error-container: #f9dedc;
+    --success: #6dd58c;
+    --success-container: #0f5223;
+    --on-success-container: #c4eed0;
+    --warning: #f9c74f;
+    --warning-container: #5c4300;
+    --on-warning-container: #ffdf99;
   }
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
 }
 
 body {
   margin: 0;
-  background: var(--bg);
-  color: var(--text);
-}
-
-main {
-  max-width: 720px;
-  margin: 0 auto;
-  padding: 24px 16px;
-}
-
-h1 {
-  font-size: 1.5rem;
-}
-
-h2 {
-  font-size: 1rem;
-  margin: 0 0 8px;
-}
-
-.card {
-  background: var(--card);
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  padding: 16px;
-  margin-bottom: 16px;
-}
-
-.row {
-  display: flex;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-
-.options {
-  display: grid;
-  gap: 6px;
-  margin-bottom: 12px;
-}
-
-.options .sub {
-  margin-left: 1.5em;
-}
-
-.options input[type="number"] {
-  width: 4em;
-  margin-left: 6px;
+  background: var(--surface);
+  color: var(--on-surface);
+  -webkit-font-smoothing: antialiased;
 }
 
 button,
-.button {
+input {
   font: inherit;
-  padding: 6px 14px;
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  background: var(--card);
-  color: var(--text);
-  cursor: pointer;
-  text-decoration: none;
+  color: inherit;
 }
 
-button:disabled {
-  opacity: 0.5;
-  cursor: default;
-}
-
-button.primary {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: #fff;
-}
-
-button.danger {
-  color: var(--error);
-}
-
-.muted {
-  color: var(--muted);
-}
-
-.ok {
-  color: var(--ok);
-}
-
-.warn {
-  color: var(--warn);
-}
-
-.error {
-  color: var(--error);
+:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
 }
 
 code {
-  font-weight: 600;
-  margin-right: 8px;
+  font-family: var(--font-mono);
+  font-size: 0.9em;
 }
 
-.progress progress {
-  width: 100%;
+/* Type scale */
+.display-small {
+  font-size: 2.25rem;
+  line-height: 2.75rem;
+  font-weight: 400;
+}
+.headline-small {
+  font-size: 1.5rem;
+  line-height: 2rem;
+  font-weight: 400;
+}
+.title-large {
+  font-size: 1.375rem;
+  line-height: 1.75rem;
+  font-weight: 400;
+}
+.title-medium {
+  font-size: 1rem;
+  line-height: 1.5rem;
+  font-weight: 500;
+}
+.body-large {
+  font-size: 1rem;
+  line-height: 1.5rem;
+}
+.body-medium {
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+}
+.body-small {
+  font-size: 0.75rem;
+  line-height: 1rem;
+}
+.label-large {
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+  font-weight: 500;
+}
+.label-medium {
+  font-size: 0.75rem;
+  line-height: 1rem;
+  font-weight: 500;
+}
+.muted {
+  color: var(--on-surface-variant);
 }
 
-.log {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  max-height: 320px;
-  overflow: auto;
-  font:
-    12px/1.5 ui-monospace,
-    monospace;
+/* State layer: hover/focus/press tint in the element's text color. */
+.m3-layer {
+  position: relative;
+  -webkit-tap-highlight-color: transparent;
+}
+.m3-layer::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  background-color: currentColor;
+  opacity: 0;
+  transition: opacity 150ms var(--ease-standard);
+}
+@media (hover: hover) {
+  .m3-layer:hover::after {
+    opacity: 0.08;
+  }
+}
+.m3-layer:focus-visible::after,
+.m3-layer:active::after {
+  opacity: 0.12;
+}
+.m3-layer:disabled::after,
+.m3-layer[aria-disabled="true"]::after {
+  display: none;
 }
 
-.log time {
-  color: var(--muted);
+/* Card */
+.card {
+  background: var(--surface-container);
+  border-radius: var(--shape-xl);
+  padding: 20px 24px;
 }
 
-.log .warn {
-  color: var(--warn);
-}
-
-.log .error {
-  color: var(--error);
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
 }

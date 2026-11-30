@@ -1,71 +1,126 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
-  import { BackupRun, type BackupOptions, type Progress } from '@/lib/backup';
-  import { GooglePhotos, PHOTOS_URL } from '@/lib/gphotos';
-  import { hasPermission, loadRootHandle, saveRootHandle } from '@/lib/handle-store';
-  import { DEV_BRIDGE, isDevMessage } from '@/lib/dev-bridge';
+  import { onMount } from "svelte";
+  import { BackupRun, emptyProgress, type Phase, type Progress } from "@/lib/backup";
+  import {
+    DEFAULT_OPTIONS,
+    readSummary,
+    writeState,
+    type BackupOptions,
+    type BackupSummary,
+  } from "@/lib/backup-state";
+  import { GooglePhotos, PHOTOS_URL } from "@/lib/gphotos";
+  import { hasPermission, loadRootHandle, saveRootHandle } from "@/lib/handle-store";
+  import { DEV_BRIDGE, isDevMessage } from "@/lib/dev-bridge";
+  import { formatBytes, formatCount, formatDuration, formatWhen, plural } from "@/lib/format";
+  import ActivityLog, { type LogLine } from "@/components/ActivityLog.svelte";
+  import Button from "@/components/Button.svelte";
+  import ConnectionBar from "@/components/ConnectionBar.svelte";
+  import Icon, { type IconName } from "@/components/Icon.svelte";
+  import RunStages from "@/components/RunStages.svelte";
+  import SettingsCard from "@/components/SettingsCard.svelte";
 
-  type LogLine = { time: string; level: 'info' | 'warn' | 'error'; msg: string };
+  type StagePhase = Extract<Phase, "scanning" | "albums" | "downloading" | "manifests">;
+  const STAGES: Phase[] = ["scanning", "albums", "downloading", "manifests"];
 
+  let loaded = $state(false);
   let root = $state<FileSystemDirectoryHandle>();
   let rootGranted = $state(false);
   let photos = $state<GooglePhotos | null>(null);
+  let summary = $state<BackupSummary>();
   let run = $state<BackupRun>();
-  const emptyProgress = (phase: Progress['phase']): Progress => ({
-    phase,
-    scanned: 0,
-    albumsRead: 0,
-    albumsTotal: 0,
-    total: 0,
-    done: 0,
-    failed: 0,
-    bytes: 0,
-  });
-  let progress = $state<Progress>(emptyProgress('idle'));
+  let progress = $state<Progress>(emptyProgress());
+  /** Last stage the current/last run reached, so a stopped run shows where it ended. */
+  let stage = $state<StagePhase>("scanning");
   let log = $state<LogLine[]>([]);
-  let opts = $state<BackupOptions>({
-    concurrency: 3,
-    includeArchived: true,
-    livePhotoVideos: true,
-    albums: true,
-    albumOnlyItems: true,
-  });
+  let opts = $state<BackupOptions>({ ...DEFAULT_OPTIONS });
+  /** Library size seen by the previous run, for a scan progress estimate. */
+  let expectedLibrary = $state<number>();
 
-  const running = $derived(['scanning', 'albums', 'downloading'].includes(progress.phase));
-  const percent = $derived(progress.total ? ((progress.done + progress.failed) / progress.total) * 100 : 0);
-  const canStart = $derived(!running && !!root && rootGranted && !!photos);
+  const running = $derived(STAGES.includes(progress.phase));
+  const finished = $derived(["done", "stopped", "error"].includes(progress.phase));
+  const hasBackup = $derived(!!summary && summary.items > 0);
 
-  function addLog(level: LogLine['level'], msg: string) {
-    log = [...log.slice(-499), { time: new Date().toLocaleTimeString(), level, msg }];
+  type View = "loading" | "needsFolder" | "needsPermission" | "needsPhotos" | "ready" | "running";
+  const view = $derived<View>(
+    running
+      ? "running"
+      : !loaded
+        ? "loading"
+        : !root
+          ? "needsFolder"
+          : !rootGranted
+            ? "needsPermission"
+            : !photos
+              ? "needsPhotos"
+              : "ready",
+  );
+
+  // ---- rate / ETA ----------------------------------------------------------
+
+  let samples: { t: number; done: number; bytes: number }[] = [];
+  let rate = $state<number>();
+  let eta = $state<number>();
+  function sample(p: Progress) {
+    if (p.phase !== "downloading") return;
+    const now = Date.now();
+    samples.push({ t: now, done: p.done + p.failed, bytes: p.bytes });
+    while (samples.length > 2 && now - samples[0]!.t > 30_000) samples.shift();
+    const first = samples[0]!;
+    const dt = (now - first.t) / 1000;
+    if (dt < 3) return;
+    rate = (p.bytes - first.bytes) / dt;
+    const perSec = (p.done + p.failed - first.done) / dt;
+    eta = perSec > 0 ? ((p.total - p.done - p.failed) / perSec) * 1000 : undefined;
   }
 
-  function formatBytes(n: number) {
-    const units = ['B', 'KB', 'MB', 'GB', 'TB'];
-    let i = 0;
-    while (n >= 1024 && i < units.length - 1) {
-      n /= 1024;
-      i++;
-    }
-    return `${n.toFixed(i ? 1 : 0)} ${units[i]}`;
+  // ---- actions -------------------------------------------------------------
+
+  function addLog(level: LogLine["level"], msg: string) {
+    log = [...log.slice(-999), { time: new Date().toLocaleTimeString(), level, msg }];
   }
 
   async function findPhotosTab() {
     photos = await GooglePhotos.connect();
   }
 
+  async function loadSummary() {
+    if (!root || !rootGranted) {
+      summary = undefined;
+      return;
+    }
+    try {
+      summary = await readSummary(root);
+      if (summary.options && !running) opts = summary.options;
+    } catch (err) {
+      addLog("error", `Could not read the backup folder: ${String(err)}`);
+    }
+  }
+
   async function chooseFolder() {
     try {
-      const handle = await window.showDirectoryPicker({ id: 'gphotos-backup', mode: 'readwrite' });
+      const handle = await window.showDirectoryPicker({ id: "gphotos-backup", mode: "readwrite" });
       await saveRootHandle(handle);
       root = handle;
       rootGranted = true;
+      progress = emptyProgress();
+      summary = undefined;
+      await loadSummary();
     } catch (err) {
-      if ((err as DOMException).name !== 'AbortError') addLog('error', String(err));
+      if ((err as DOMException).name !== "AbortError") addLog("error", String(err));
     }
   }
 
   async function grantAccess() {
-    if (root) rootGranted = await hasPermission(root, true);
+    if (!root) return;
+    rootGranted = await hasPermission(root, true);
+    await loadSummary();
+  }
+
+  function saveOptions() {
+    if (root && rootGranted)
+      writeState(root, { options: $state.snapshot(opts) }).catch((err: unknown) =>
+        addLog("warn", `Could not save settings: ${String(err)}`),
+      );
   }
 
   async function start() {
@@ -79,42 +134,198 @@
       await findPhotosTab();
       if (!photos) return;
     }
-    log = [];
-    progress = emptyProgress('scanning');
+    expectedLibrary =
+      summary?.lastRun?.scanned || (summary ? summary.items - summary.albumOnly : undefined);
+    samples = [];
+    rate = eta = undefined;
+    stage = "scanning";
+    progress = emptyProgress("scanning");
+    log = [...log, { time: "", level: "run", msg: `Backup started ${formatWhen(Date.now())}` }];
     run = new BackupRun(root, photos, $state.snapshot(opts), {
-      onProgress: (p) => (progress = p),
+      onProgress: (p) => {
+        progress = p;
+        if (STAGES.includes(p.phase)) stage = p.phase as StagePhase;
+        sample(p);
+      },
       onLog: addLog,
     });
     await run.run();
+    await loadSummary();
   }
+
+  // ---- primary action ------------------------------------------------------
+
+  type Primary =
+    | { label: string; icon: IconName; onclick: () => void; href?: never }
+    | { label: string; icon: IconName; href: string; onclick?: never };
+  const primary = $derived.by((): Primary | undefined => {
+    switch (view) {
+      case "needsFolder":
+        return { label: "Choose backup folder", icon: "folder", onclick: chooseFolder };
+      case "needsPermission":
+        return { label: "Allow access", icon: "lock", onclick: grantAccess };
+      case "needsPhotos":
+        return { label: "Open Google Photos", icon: "openInNew", href: PHOTOS_URL };
+      case "ready": {
+        const interrupted = finished && progress.phase !== "done";
+        const retry = finished && progress.phase === "done" && progress.failed > 0;
+        return {
+          label: interrupted
+            ? "Continue backup"
+            : retry
+              ? "Run again"
+              : hasBackup
+                ? "Update backup"
+                : "Start backup",
+          icon: hasBackup || finished ? "sync" : "cloudDownload",
+          onclick: () => void start(),
+        };
+      }
+      default:
+        return undefined;
+    }
+  });
+
+  // ---- result banner -------------------------------------------------------
+
+  const elapsed = $derived(Date.now() - progress.startedAt);
+  const result = $derived.by(() => {
+    if (!finished) return undefined;
+    const p = progress;
+    if (p.phase === "error")
+      return {
+        tone: "error",
+        icon: "error" as IconName,
+        title: "The backup stopped because of an error",
+        text: `${p.error ?? "Unknown error"}. Files saved so far are kept; run again to continue.`,
+      };
+    if (p.phase === "stopped")
+      return {
+        tone: "neutral",
+        icon: "stop" as IconName,
+        title: "Backup paused",
+        text:
+          p.total > 0
+            ? `${formatCount(p.done)} of ${plural(p.total, "item")} downloaded. Run again to continue where it left off.`
+            : "Run again to continue.",
+      };
+    if (p.failed)
+      return {
+        tone: "warning",
+        icon: "warning" as IconName,
+        title: `Done, but ${plural(p.failed, "item")} couldn't be downloaded`,
+        text: "They'll be tried again on the next run.",
+      };
+    if (p.total === 0)
+      return {
+        tone: "success",
+        icon: "checkCircle" as IconName,
+        title: "Already up to date",
+        text: "No new photos or videos since the last backup.",
+      };
+    return {
+      tone: "success",
+      icon: "checkCircle" as IconName,
+      title: "Backup complete",
+      text: `${plural(p.done, "new item")} · ${formatBytes(p.bytes)} in ${formatDuration(elapsed)}`,
+    };
+  });
+
+  // ---- running headline ----------------------------------------------------
+
+  const handled = $derived(progress.done + progress.failed);
+  const percent = $derived(progress.total ? Math.floor((handled / progress.total) * 100) : 0);
+  const runningTitle = $derived(
+    progress.phase === "scanning"
+      ? "Checking your library…"
+      : progress.phase === "albums"
+        ? "Reading albums…"
+        : progress.phase === "downloading"
+          ? progress.total
+            ? `Downloading ${formatCount(progress.total)} new ${progress.total === 1 ? "item" : "items"}`
+            : "Nothing new to download"
+          : "Saving album files…",
+  );
+
+  // ---- tab title + toolbar badge ------------------------------------------
+
+  $effect(() => {
+    let badge = "";
+    let color = "#0b57d0";
+    let title = "Google Photos Backup";
+    if (running) {
+      if (progress.phase === "downloading" && progress.total) {
+        badge = `${percent}%`;
+        title = `${percent}% · Backing up`;
+      } else {
+        badge = "…";
+        title = "Backing up…";
+      }
+    } else if (progress.phase === "error" || (progress.phase === "done" && progress.failed)) {
+      badge = "!";
+      color = "#b3261e";
+      title = "Backup needs attention";
+    } else if (progress.phase === "done") {
+      title = "Backup complete";
+    }
+    document.title = title;
+    void browser.action.setBadgeText({ text: badge });
+    void browser.action.setBadgeBackgroundColor({ color });
+  });
+
+  // ---- lifecycle -----------------------------------------------------------
 
   onMount(() => {
     void (async () => {
       root = await loadRootHandle();
       if (root) rootGranted = await hasPermission(root);
-      await findPhotosTab();
+      await Promise.all([loadSummary(), findPhotosTab()]);
+      loaded = true;
     })();
 
-    // Notice Photos tabs opening/closing while idle.
+    // Notice Photos tabs opening/closing.
     const onTabUpdated = (_id: number, info: { status?: string }) => {
-      if (info.status === 'complete' && !running) void findPhotosTab();
+      if (info.status === "complete" && !running) void findPhotosTab();
+    };
+    const onTabRemoved = () => {
+      if (running) void photos?.ping().then((ok) => !ok && (photos = null));
+      else void findPhotosTab();
     };
     browser.tabs.onUpdated.addListener(onTabUpdated);
+    browser.tabs.onRemoved.addListener(onTabRemoved);
+
+    // Coming back to this tab: permissions or tabs may have changed meanwhile.
+    const onVisible = () => {
+      if (document.visibilityState !== "visible" || running) return;
+      void findPhotosTab();
+      if (root)
+        void hasPermission(root).then((g) => {
+          if (g !== rootGranted) {
+            rootGranted = g;
+            void loadSummary();
+          }
+        });
+    };
+    document.addEventListener("visibilitychange", onVisible);
 
     const warnOnLeave = (e: BeforeUnloadEvent) => {
       if (running) e.preventDefault();
     };
-    window.addEventListener('beforeunload', warnOnLeave);
+    const clearBadge = () => void browser.action.setBadgeText({ text: "" });
+    window.addEventListener("beforeunload", warnOnLeave);
+    window.addEventListener("pagehide", clearBadge);
 
     // Dev-only remote control (see src/lib/dev-bridge.ts).
     const onDevMessage = (msg: unknown, _sender: unknown, sendResponse: (r: unknown) => void) => {
-      if (!isDevMessage(msg) || msg.cmd === 'reload') return false;
-      if (msg.cmd === 'start' && canStart) void start();
-      if (msg.cmd === 'stop') run?.stop();
+      if (!isDevMessage(msg) || msg.cmd === "reload") return false;
+      if (msg.cmd === "start" && view === "ready") void start();
+      if (msg.cmd === "stop") run?.stop();
       sendResponse({
         root: root?.name,
         rootGranted,
         photosConnected: !!photos,
+        view,
+        summary: $state.snapshot(summary),
         progress: $state.snapshot(progress),
         log: $state.snapshot(log).slice(-40),
       });
@@ -125,96 +336,314 @@
     return () => {
       if (DEV_BRIDGE) browser.runtime.onMessage.removeListener(onDevMessage);
       browser.tabs.onUpdated.removeListener(onTabUpdated);
-      window.removeEventListener('beforeunload', warnOnLeave);
+      browser.tabs.onRemoved.removeListener(onTabRemoved);
+      document.removeEventListener("visibilitychange", onVisible);
+      window.removeEventListener("beforeunload", warnOnLeave);
+      window.removeEventListener("pagehide", clearBadge);
     };
   });
 </script>
 
-<main>
-  <h1>Google Photos Backup</h1>
-
-  <section class="card">
-    <h2>1. Backup folder</h2>
-    {#if root}
-      <p>
-        <code>{root.name}</code>
-        {#if rootGranted}<span class="ok">access granted</span>{:else}<span class="warn">needs permission</span>{/if}
-      </p>
+{#snippet primaryButton()}
+  {#if primary}
+    {#if primary.href}
+      <Button size="m" icon={primary.icon} href={primary.href}>{primary.label}</Button>
     {:else}
-      <p class="muted">No folder chosen yet.</p>
+      <Button size="m" icon={primary.icon} onclick={primary.onclick}>{primary.label}</Button>
     {/if}
-    <div class="row">
-      <button onclick={chooseFolder} disabled={running}>{root ? 'Change folder' : 'Choose folder'}</button>
-      {#if root && !rootGranted}<button onclick={grantAccess}>Grant access</button>{/if}
-    </div>
-  </section>
+  {/if}
+{/snippet}
 
-  <section class="card">
-    <h2>2. Google Photos</h2>
-    {#if photos}
-      <p><span class="ok">Connected</span> to an open Google Photos tab. Keep it open during the backup.</p>
-    {:else}
-      <p class="muted">Open Google Photos and sign in. The backup talks to Google through that tab.</p>
-      <div class="row">
-        <a class="button" href={PHOTOS_URL} target="_blank" rel="noreferrer">Open Google Photos</a>
-        <button onclick={findPhotosTab}>Check again</button>
+{#snippet backupStats(s: BackupSummary)}
+  <p class="eyebrow label-large">Your backup</p>
+  <p class="display-small count">{plural(s.items, "item")}</p>
+  <p class="body-large muted stats">
+    {formatBytes(s.bytes)}
+    {#if s.albums}· {plural(s.albums, "album")}{/if}
+    {#if s.albumOnly}· {formatCount(s.albumOnly)} from shared albums{/if}
+  </p>
+  {#if s.lastRun && !finished}
+    <p class="body-medium muted">
+      {#if s.lastRun.result === "done"}
+        Last updated {formatWhen(s.lastRun.finishedAt)}{s.lastRun.failed
+          ? ` · ${plural(s.lastRun.failed, "item")} failed`
+          : ""}
+      {:else}
+        Last run {s.lastRun.result === "error" ? "failed" : "was stopped"}
+        {formatWhen(s.lastRun.finishedAt)} after {formatCount(s.lastRun.downloaded)} of {formatCount(
+          s.lastRun.total,
+        )} downloads. Update to continue.
+      {/if}
+    </p>
+  {:else if s.newestSavedAt && !finished}
+    <p class="body-medium muted">Last file saved {formatWhen(s.newestSavedAt)}</p>
+  {/if}
+{/snippet}
+
+<header class="top-bar">
+  <span class="mark" aria-hidden="true"><Icon name="cloudDownload" size={22} /></span>
+  <h1 class="title-large">Photos Backup</h1>
+</header>
+
+<main>
+  <ConnectionBar
+    photosConnected={!!photos}
+    folder={root}
+    folderGranted={rootGranted}
+    {running}
+    onChooseFolder={chooseFolder}
+    onGrantFolder={grantAccess}
+  />
+
+  <section class="card status" aria-live="polite">
+    {#if result && view !== "running"}
+      <div class="banner {result.tone}">
+        <Icon name={result.icon} />
+        <div>
+          <p class="title-medium">{result.title}</p>
+          <p class="body-medium">{result.text}</p>
+          {#if Object.keys(progress.failures).length}
+            <ul class="reasons">
+              {#each Object.entries(progress.failures) as [reason, n] (reason)}
+                <li class="label-medium">{reason} · {formatCount(n)}</li>
+              {/each}
+            </ul>
+          {/if}
+        </div>
       </div>
     {/if}
-  </section>
 
-  <section class="card">
-    <h2>3. Back up</h2>
-    <div class="options">
-      <label>
-        Parallel downloads
-        <input type="number" min="1" max="8" bind:value={opts.concurrency} disabled={running} />
-      </label>
-      <label><input type="checkbox" bind:checked={opts.includeArchived} disabled={running} /> Include archived items</label>
-      <label><input type="checkbox" bind:checked={opts.livePhotoVideos} disabled={running} /> Save live photo videos</label>
-      <label><input type="checkbox" bind:checked={opts.albums} disabled={running} /> Export albums (manifests in <code>.gphotos-backup/albums/</code>)</label>
-      <label class="sub">
-        <input type="checkbox" bind:checked={opts.albumOnlyItems} disabled={running || !opts.albums} />
-        Also download album photos that aren't in your library (e.g. others' photos in shared albums), into <code>From shared albums/</code>
-      </label>
-    </div>
-    <div class="row">
+    {#if view === "loading"}
+      <p class="body-large muted">Loading…</p>
+    {:else if view === "running"}
+      <div class="run-head">
+        <p class="headline-small">{runningTitle}</p>
+        {#if progress.phase === "downloading" && progress.total}
+          <p class="display-small pct">{percent}%</p>
+        {/if}
+      </div>
+      <p class="keep-open body-medium">
+        <Icon name="info" size={18} />
+        Keep this tab and Google Photos open until the backup finishes.
+      </p>
+    {:else if view === "needsFolder"}
+      <h2 class="headline-small">Keep a copy of your Google Photos on this computer</h2>
+      <ul class="points body-large muted">
+        <li>Photos and videos are saved in their original quality, sorted into year and month folders.</li>
+        <li>Choose the same folder next time and only new items are downloaded.</li>
+        <li>Albums are saved as small lists that point to the files, so nothing is stored twice.</li>
+      </ul>
+    {:else if view === "needsPermission"}
+      <h2 class="headline-small">Allow access to “{root?.name}”</h2>
+      <p class="body-large muted">
+        Chrome asks again after a restart. Your backup is still there; nothing is downloaded until you start.
+      </p>
+    {:else if !summary}
+      <p class="body-large muted">Reading backup…</p>
+    {:else if hasBackup}
+      {@render backupStats(summary)}
+    {:else}
+      <h2 class="headline-small">Ready for the first backup</h2>
+      <p class="body-large muted">
+        Your whole library will be downloaded into <strong>{root?.name}</strong>. Large libraries can take
+        hours, so keep this tab and Google Photos open. You can stop at any time and continue later.
+      </p>
+    {/if}
+
+    {#if summary?.indexUnreadable && !running}
+      <p class="note warning body-medium">
+        <Icon name="warning" size={18} />
+        The backup index couldn't be read. The next run sets it aside and recognises files already on disk
+        by name and size.
+      </p>
+    {/if}
+
+    {#if view === "needsPhotos"}
+      <p class="body-medium muted">
+        Sign in to Google Photos in a new tab, then come back here. The backup runs through that tab.
+      </p>
+    {/if}
+
+    {#if running || finished}
+      <div class="stages">
+        <RunStages
+          {progress}
+          {stage}
+          albums={opts.albums}
+          albumOnlyItems={opts.albumOnlyItems}
+          {expectedLibrary}
+          {rate}
+          {eta}
+        />
+      </div>
+    {/if}
+
+    <div class="actions">
       {#if running}
-        <button class="danger" onclick={() => run?.stop()}>Stop</button>
+        <Button size="m" variant="outlined" icon="stop" onclick={() => run?.stop()}>Stop</Button>
+        <span class="body-medium muted">Safe to stop: the next run picks up where this one left off.</span>
       {:else}
-        <button class="primary" onclick={start} disabled={!canStart}>Start backup</button>
+        {@render primaryButton()}
       {/if}
     </div>
-
-    {#if progress.phase !== 'idle'}
-      <div class="progress">
-        <progress
-          max="100"
-          value={progress.phase === 'scanning' ? undefined : progress.phase === 'albums' ? (progress.albumsRead / (progress.albumsTotal || 1)) * 100 : percent}
-        ></progress>
-        <p>
-          {#if progress.phase === 'scanning'}
-            Scanning library… {progress.scanned.toLocaleString()} items found
-          {:else if progress.phase === 'albums'}
-            Reading albums… {progress.albumsRead} / {progress.albumsTotal}
-          {:else}
-            {progress.done.toLocaleString()} / {progress.total.toLocaleString()} downloaded
-            · {formatBytes(progress.bytes)}
-            {#if progress.failed}<span class="error">· {progress.failed} failed</span>{/if}
-            · <strong>{progress.phase}</strong>
-          {/if}
-        </p>
-      </div>
-    {/if}
   </section>
 
-  {#if log.length}
-    <section class="card">
-      <h2>Log</h2>
-      <ol class="log">
-        {#each log as line, i (i)}
-          <li class={line.level}><time>{line.time}</time> {line.msg}</li>
-        {/each}
-      </ol>
-    </section>
-  {/if}
+  <SettingsCard bind:opts disabled={running} onchange={saveOptions} />
+  <ActivityLog {log} />
 </main>
+
+<style>
+  .top-bar {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    max-width: 840px;
+    margin: 0 auto;
+    padding: 16px 24px 8px;
+  }
+  .top-bar h1 {
+    margin: 0;
+  }
+  .mark {
+    width: 36px;
+    height: 36px;
+    border-radius: 50%;
+    display: grid;
+    place-items: center;
+    color: #fff;
+    background: conic-gradient(
+      from 200deg,
+      var(--brand-blue),
+      var(--brand-red),
+      var(--brand-yellow),
+      var(--brand-green),
+      var(--brand-blue)
+    );
+  }
+  main {
+    max-width: 840px;
+    margin: 0 auto;
+    padding: 8px 24px 48px;
+    display: grid;
+    gap: 16px;
+  }
+  @media (max-width: 560px) {
+    .top-bar,
+    main {
+      padding-left: 16px;
+      padding-right: 16px;
+    }
+  }
+  .status {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 28px 32px;
+  }
+  @media (max-width: 560px) {
+    .status {
+      padding: 20px;
+    }
+  }
+  .status p,
+  .status h2 {
+    margin: 0;
+  }
+  .status h2 {
+    margin-bottom: 4px;
+  }
+  .eyebrow {
+    color: var(--primary);
+  }
+  .count {
+    font-variant-numeric: tabular-nums;
+  }
+  .stats {
+    margin-bottom: 4px !important;
+  }
+  .points {
+    margin: 0;
+    padding-left: 20px;
+    display: grid;
+    gap: 6px;
+  }
+  .run-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 16px;
+  }
+  .pct {
+    color: var(--primary);
+    font-variant-numeric: tabular-nums;
+  }
+  .keep-open,
+  .note {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    color: var(--on-surface-variant);
+  }
+  .note.warning {
+    margin-top: 8px;
+    padding: 12px 16px;
+    border-radius: var(--shape-l);
+    background: var(--warning-container);
+    color: var(--on-warning-container);
+  }
+  .stages {
+    margin-top: 16px;
+    padding: 20px;
+    border-radius: var(--shape-l);
+    background: var(--surface);
+  }
+  .actions {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 16px;
+    margin-top: 16px;
+  }
+  .actions:empty {
+    display: none;
+  }
+  .banner {
+    display: flex;
+    gap: 16px;
+    padding: 16px 20px;
+    margin-bottom: 12px;
+    border-radius: var(--shape-l);
+  }
+  .banner p {
+    margin: 0;
+  }
+  .banner.success {
+    background: var(--success-container);
+    color: var(--on-success-container);
+  }
+  .banner.warning {
+    background: var(--warning-container);
+    color: var(--on-warning-container);
+  }
+  .banner.error {
+    background: var(--error-container);
+    color: var(--on-error-container);
+  }
+  .banner.neutral {
+    background: var(--surface-container-highest);
+    color: var(--on-surface);
+  }
+  .reasons {
+    list-style: none;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin: 8px 0 0;
+    padding: 0;
+  }
+  .reasons li {
+    padding: 4px 10px;
+    border-radius: var(--shape-s);
+    box-shadow: inset 0 0 0 1px currentColor;
+  }
+</style>

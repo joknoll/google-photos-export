@@ -19,11 +19,11 @@ In Chrome, open `chrome://extensions`, turn on **Developer mode**, click **Load 
 
 1. Open [Google Photos](https://photos.google.com/) in Chrome and sign in.
 2. Click **Google Photos Backup** in Chrome’s extensions menu to open the backup page.
-3. Choose a local folder and click **Start backup**. Keep the Google Photos and backup tabs open until it finishes.
+3. Choose a local folder and click **Start backup**. Keep the Google Photos and backup tabs open until it finishes. Progress also shows in the tab title and on the toolbar icon.
 
 To continue an interrupted backup or add newer photos, select the same folder again. Keep `.gphotos-backup/index.json`: the extension uses it to skip previously backed-up items. It does not check whether every indexed file is still on disk.
 
-Album export is on by default. It writes one JSON manifest per album, pointing to files in the backup instead of copying them into separate album folders. The option to download items that are only in albums, such as someone else’s photos in a shared album, is also on by default. Both options can be turned off before starting.
+Album export is on by default. It writes one JSON manifest per album, pointing to files in the backup instead of copying them into separate album folders. The option to download items that are only in albums, such as someone else’s photos in a shared album, is also on by default. Both can be turned off under **What to back up**. Settings are saved in the backup folder (`.gphotos-backup/state.json`), together with a summary of the last run.
 
 ## Output layout
 
@@ -33,6 +33,7 @@ Album export is on by default. It writes one JSON manifest per album, pointing t
   2024/07/IMG_1234.mov          # Live Photo video, when downloaded
   From shared albums/2024/07/…  # items not in your library
   .gphotos-backup/index.json    # file paths and metadata
+  .gphotos-backup/state.json    # settings and last run summary
   .gphotos-backup/albums/*.json # album titles and local file paths
 ```
 
