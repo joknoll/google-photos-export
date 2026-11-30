@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { BackupOptions } from "@/lib/backup-state";
-  import Icon from "./Icon.svelte";
+  import { plural } from "@/lib/format";
+  import Disclosure from "./Disclosure.svelte";
   import Switch from "./Switch.svelte";
 
   let {
@@ -9,78 +10,61 @@
     onchange,
   }: { opts: BackupOptions; disabled: boolean; onchange: () => void } = $props();
 
-  let open = $state(false);
   const CONCURRENCY = [1, 2, 3, 4, 6, 8];
 
   const summary = $derived(
     [
-      opts.includeArchived ? "Archived items" : "No archived items",
+      opts.includeArchived ? "Archive included" : "Archive excluded",
       opts.livePhotoVideos && "Live Photo videos",
-      opts.albums && (opts.albumOnlyItems ? "Albums + shared album photos" : "Album files"),
-      `${opts.concurrency} at a time`,
+      opts.albums && "Album lists",
+      opts.albums && opts.albumOnlyItems && "Items only in albums",
+      `${plural(opts.concurrency, "download")} at a time`,
     ]
       .filter(Boolean)
       .join(" · "),
   );
 </script>
 
-<section class="settings">
-  <button
-    type="button"
-    class="header m3-layer"
-    aria-expanded={open}
-    aria-controls="settings-body"
-    onclick={() => (open = !open)}
-  >
-    <Icon name="tune" />
-    <span class="text">
-      <span class="title-medium">What to back up</span>
-      {#if !open}<span class="body-medium muted">{summary}</span>{/if}
-    </span>
-    <span class="chevron" class:open><Icon name="expandMore" /></span>
-  </button>
-
-  {#if open}
-    <div class="body" id="settings-body">
+<Disclosure icon="tune" title="Settings" {summary}>
+    <div class="rows">
       {#if disabled}
-        <p class="body-small muted note">Settings can't be changed while a backup is running.</p>
+        <p class="body-small muted note">Settings are locked during a backup.</p>
       {/if}
       <label class="row">
         <span class="text">
           <span class="body-large">Archived items</span>
-          <span class="body-medium muted">Include photos you've moved to the Archive</span>
+          <span class="body-medium muted">Include photos and videos from the Google Photos Archive.</span>
         </span>
         <Switch bind:checked={opts.includeArchived} {disabled} {onchange} />
       </label>
       <label class="row">
         <span class="text">
           <span class="body-large">Live Photo videos</span>
-          <span class="body-medium muted">Save the motion part next to the photo, e.g. <code>IMG_1234.mov</code></span>
+          <span class="body-medium muted">Save the video clip from Live Photos as a separate file.</span>
         </span>
         <Switch bind:checked={opts.livePhotoVideos} {disabled} {onchange} />
       </label>
       <label class="row">
         <span class="text">
-          <span class="body-large">Album files</span>
+          <span class="body-large">Export album lists</span>
           <span class="body-medium muted">
-            One JSON file per album listing its photos, in <code>.gphotos-backup/albums</code>. Photos aren't copied twice.
+            Save one JSON file per album in <code>.gphotos-backup/albums</code>. Each list points to files in the backup.
           </span>
         </span>
         <Switch bind:checked={opts.albums} {disabled} {onchange} />
       </label>
       <label class="row sub" class:off={!opts.albums}>
         <span class="text">
-          <span class="body-large">Photos from shared albums</span>
+          <span class="body-large">Items only in albums</span>
           <span class="body-medium muted">
-            Also download album photos that aren't in your library, like other people's photos, into “From shared albums”
+            Save photos and videos that aren't in your library to “From shared albums”.
           </span>
         </span>
         <Switch bind:checked={opts.albumOnlyItems} disabled={disabled || !opts.albums} {onchange} />
       </label>
       <div class="row">
         <span class="text">
-          <span class="body-large" id="conc-label">Parallel downloads</span>
-          <span class="body-medium muted">More is faster but uses more bandwidth</span>
+          <span class="body-large" id="conc-label">Downloads at once</span>
         </span>
         <div class="segmented" role="radiogroup" aria-labelledby="conc-label">
           {#each CONCURRENCY as n (n)}
@@ -99,44 +83,14 @@
         </div>
       </div>
     </div>
-  {/if}
-</section>
+</Disclosure>
 
 <style>
-  .settings {
-    border-radius: var(--shape-xl);
-    box-shadow: inset 0 0 0 1px var(--outline-variant);
-    overflow: hidden;
-  }
-  .header {
-    display: flex;
-    align-items: center;
-    gap: 16px;
-    width: 100%;
-    padding: 16px 20px;
-    border: none;
-    background: none;
-    text-align: left;
-    cursor: pointer;
-    color: var(--on-surface-variant);
-  }
-  .header .text .title-medium {
-    color: var(--on-surface);
-  }
   .text {
     display: flex;
     flex-direction: column;
     flex: 1;
     min-width: 0;
-  }
-  .chevron {
-    transition: rotate 200ms var(--ease-standard);
-  }
-  .chevron.open {
-    rotate: 180deg;
-  }
-  .body {
-    padding: 0 8px 12px;
   }
   .note {
     margin: 0 12px 8px;
@@ -162,12 +116,13 @@
     display: inline-flex;
     flex-shrink: 0;
     border-radius: var(--shape-full);
-    box-shadow: inset 0 0 0 1px var(--outline);
-    overflow: hidden;
+    /* A real border, so the selected segment's fill can't cover it. */
+    border: 1px solid var(--outline);
+    overflow: clip;
   }
   .seg {
     min-width: 40px;
-    height: 36px;
+    height: 38px;
     display: grid;
     place-items: center;
     font-size: 0.875rem;
@@ -181,6 +136,7 @@
   .seg.checked {
     background: var(--secondary-container);
     color: var(--on-secondary-container);
+    transition: background-color 150ms var(--ease-standard);
   }
   .seg input {
     position: absolute;

@@ -1,0 +1,35 @@
+{
+  "rpcid": "Z5xsfc",
+  "recordedAt": "2026-11-30T00:00:00.000Z",
+  "synthetic": true,
+  "request": [null, null, null, null, 1, null, null, 100, [2], 5],
+  "response": [
+    [
+      [
+        "AF1QipAlbum000000001",
+        ["https://lh3.googleusercontent.com/album-thumb"],
+        null,
+        null,
+        null,
+        null,
+        ["actor"],
+        {
+          "72930366": [null, "Holiday", [], 42, true, "authkey123"]
+        }
+      ],
+      [
+        "AF1QipAlbum000000002",
+        ["https://lh3.googleusercontent.com/album-thumb2"],
+        null,
+        null,
+        null,
+        null,
+        ["actor"],
+        {
+          "72930366": [null, "Garden", [], 3, false, null]
+        }
+      ]
+    ],
+    null
+  ]
+}

@@ -39,6 +39,10 @@ export interface RunRecord {
   failed: number;
   bytes: number;
   albums: number;
+  /** Google Photos build label during the run. */
+  build?: string;
+  /** Drift warnings, see Progress.warnings. */
+  warnings?: string[];
   error?: string;
 }
 
@@ -163,6 +167,7 @@ export function failureReason(err: unknown): string {
   const msg = err instanceof Error ? err.message : String(err);
   const http = /HTTP (\d{3})/.exec(msg);
   if (http) return `HTTP ${http[1]}`;
+  if (/TimeoutError|No data received|timed out/i.test(msg)) return "Timed out";
   if (/did not respond|Receiving end does not exist/i.test(msg))
     return "Google Photos tab not responding";
   if (/Failed to fetch|NetworkError|network/i.test(msg)) return "Network error";

@@ -1,0 +1,14 @@
+{
+  "name": "gphotos-api",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Google Photos' internal batchexecute API: client, field tables, drift checks and fixtures",
+  "files": [
+    "src",
+    "fixtures"
+  ],
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  }
+}

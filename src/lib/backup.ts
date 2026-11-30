@@ -1,4 +1,6 @@
 import type { Album, AlbumRef, BulkInfo, GooglePhotos, LibraryItem } from "./gphotos";
+import { ShapeError } from "gphotos-api";
+import { formatCount, plural } from "./format";
 import {
   dateFolder,
   extFromMime,
@@ -47,6 +49,8 @@ export interface Progress {
   /** Failed items grouped by short reason. */
   failures: Record<string, number>;
   bytes: number;
+  /** Signs that Google changed something and data may be incomplete. */
+  warnings: string[];
   /** Set when phase is "error". */
   error?: string;
 }
@@ -65,6 +69,7 @@ export function emptyProgress(phase: Phase = "idle"): Progress {
     failed: 0,
     failures: {},
     bytes: 0,
+    warnings: [],
   };
 }
 
@@ -87,6 +92,24 @@ interface BackupIndex {
 }
 
 const INFO_CHUNK = 100;
+/** A download that delivers no data for this long is aborted (and retried). */
+const STALL_MS = 60_000;
+
+/** An abort signal that fires when `kick()` hasn't been called for `ms`. */
+function stallWatch(ms: number) {
+  const ctl = new AbortController();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const kick = () => {
+    clearTimeout(timer);
+    timer = setTimeout(
+      () => ctl.abort(new DOMException(`No data received for ${ms / 1000} s`, "TimeoutError")),
+      ms,
+    );
+  };
+  kick();
+  return { signal: ctl.signal, kick, stop: () => clearTimeout(timer) };
+}
+type StallWatch = ReturnType<typeof stallWatch>;
 const MAX_FAIL_STREAK = 10;
 /** Top-level folder for album items that aren't in the library. */
 const ALBUM_ONLY_DIR = "From shared albums";
@@ -132,6 +155,20 @@ export class BackupRun {
   private flushing: Promise<void> = Promise.resolve();
   private progress: Progress = emptyProgress();
 
+  /** Counters for drift alarms; see driftWarnings(). */
+  private signals = {
+    downloaded: 0,
+    noFileInfo: 0,
+    idNames: 0,
+    noDownloadUrl: 0,
+    unknownDate: 0,
+    liveExpected: 0,
+    liveSaved: 0,
+  };
+  /** Parse problems reported by the API layer, by `field (problem)`. */
+  private issueCounts = new Map<string, number>();
+  private build?: string;
+
   constructor(
     private root: FileSystemDirectoryHandle,
     private gp: GooglePhotos,
@@ -147,13 +184,14 @@ export class BackupRun {
     try {
       await this.loadIndex();
       const known = Object.keys(this.index.items).length;
-      if (known) this.cb.onLog("info", `Index has ${known} items already backed up.`);
+      if (known) this.cb.onLog("info", `${plural(known, "item")} already backed up.`);
+      await this.preflight();
 
       const pending: WorkItem[] = (await this.scan()).map((item) => ({ item }));
       this.update({ newFromLibrary: pending.length });
       this.cb.onLog(
         "info",
-        `Library has ${this.progress.scanned} items, ${pending.length} not backed up yet.`,
+        `Library: ${plural(this.progress.scanned, "item")} found, ${formatCount(pending.length)} to back up.`,
       );
       let albums: AlbumContent[] = [];
       if (this.opts.albums) {
@@ -161,13 +199,14 @@ export class BackupRun {
         if (this.opts.albumOnlyItems) {
           const extra = this.albumOnlyItems(albums);
           this.update({ newFromAlbums: extra.length });
-          if (extra.length) this.cb.onLog("info", `${extra.length} new items from albums.`);
+          if (extra.length)
+            this.cb.onLog("info", `${plural(extra.length, "item")} to back up from albums.`);
           pending.push(...extra);
         }
       }
 
       this.update({ phase: "downloading", total: pending.length });
-      this.cb.onLog("info", `${pending.length} new items to download.`);
+      this.cb.onLog("info", `${plural(pending.length, "item")} to download.`);
       await this.download(pending);
       await this.flushIndex();
 
@@ -175,16 +214,39 @@ export class BackupRun {
         this.update({ phase: "manifests" });
         await this.writeAlbumManifests(albums);
       }
-      this.update({ phase: this.abort.signal.aborted ? "stopped" : "done" });
-      this.cb.onLog("info", this.abort.signal.aborted ? "Stopped." : "Backup complete.");
+      const stopped = this.abort.signal.aborted;
+      const warnings = this.driftWarnings();
+      for (const w of warnings) this.cb.onLog("warn", w);
+      this.update({ phase: stopped ? "stopped" : "done", warnings });
+      this.cb.onLog(
+        "info",
+        stopped
+          ? "Backup stopped."
+          : this.progress.failed
+            ? `Backup finished with ${plural(this.progress.failed, "failed download")}.`
+            : "Backup complete.",
+      );
     } catch (err) {
       // Never write an index we didn't manage to load: that would wipe it.
       if (this.indexLoaded) await this.flushIndex().catch(() => {});
       if (this.abort.signal.aborted) {
         this.update({ phase: "stopped" });
-        this.cb.onLog("info", "Stopped.");
+        this.cb.onLog("info", "Backup stopped.");
       } else {
-        this.update({ phase: "error", error: err instanceof Error ? err.message : String(err) });
+        if (err instanceof ShapeError) {
+          for (const i of err.issues.slice(0, 10))
+            this.cb.onLog(
+              "error",
+              `${i.field}${i.path ? ` at ${i.path}` : ""}: ${i.problem}, found ${i.found}`,
+            );
+          this.update({
+            phase: "error",
+            error: `${err.message} Stopped before downloading anything else. Check for an extension update.`,
+            warnings: this.driftWarnings(),
+          });
+        } else {
+          this.update({ phase: "error", error: err instanceof Error ? err.message : String(err) });
+        }
         this.cb.onLog("error", String(err));
       }
     }
@@ -203,9 +265,61 @@ export class BackupRun {
       failed: p.failed,
       bytes: p.bytes,
       albums: p.albumsTotal,
+      ...(this.build && { build: this.build }),
+      ...(p.warnings.length && { warnings: p.warnings }),
       ...(p.error && { error: p.error }),
     };
     return writeState(this.root, { options: this.opts, lastRun });
+  }
+
+  // ---- drift checks ------------------------------------------------------
+
+  /** Check every RPC on a small sample before touching the library. */
+  private async preflight() {
+    this.update({ phase: "scanning" });
+    this.gp.onIssues = (rpc, issues) => {
+      for (const i of issues) {
+        const key = `${i.field} (${i.problem})`;
+        this.issueCounts.set(key, (this.issueCounts.get(key) ?? 0) + 1);
+      }
+    };
+    this.build = await this.gp.buildLabel();
+    const report = await this.gp.preflight();
+    this.cb.onLog(
+      "info",
+      `Google Photos API check passed (${report.checked.join(", ")})` +
+        (this.build ? `, build ${this.build}.` : "."),
+    );
+  }
+
+  /** Warnings for patterns that suggest Google changed a field we read. */
+  private driftWarnings(): string[] {
+    const s = this.signals;
+    const out: string[] = [];
+    const many = (n: number) => s.downloaded >= 10 && n / s.downloaded > 0.2;
+    if (many(s.noFileInfo))
+      out.push(
+        `File names were missing for ${plural(s.noFileInfo, "item")}; Google may have changed the file info call.`,
+      );
+    if (s.idNames)
+      out.push(
+        `${plural(s.idNames, "file")} had no name and ${s.idNames === 1 ? "was" : "were"} saved under ${s.idNames === 1 ? "its" : "their"} ID.`,
+      );
+    if (many(s.noDownloadUrl))
+      out.push(
+        `Download links were missing for ${plural(s.noDownloadUrl, "item")}; fallback links were used.`,
+      );
+    if (s.unknownDate)
+      out.push(
+        `${plural(s.unknownDate, "item")} had no capture date and went into "unknown-date".`,
+      );
+    if (s.liveExpected >= 3 && s.liveSaved === 0)
+      out.push(
+        `None of ${plural(s.liveExpected, "Live Photo")} had a video; Google may have changed the Live Photo field.`,
+      );
+    for (const [key, n] of this.issueCounts)
+      out.push(`Unreadable data in ${plural(n, "response")}: ${key}.`);
+    return out;
   }
 
   private lastEmit = 0;
@@ -244,7 +358,10 @@ export class BackupRun {
         const w = await (await meta.getFileHandle(backupName, { create: true })).createWritable();
         await w.write(text);
         await w.close();
-        this.cb.onLog("warn", `Index was unreadable (${String(err)}); saved as ${backupName}.`);
+        this.cb.onLog(
+          "warn",
+          `Could not read the backup index. A copy was saved as ${backupName}. ${String(err)}`,
+        );
       }
     }
     this.indexLoaded = true;
@@ -305,7 +422,7 @@ export class BackupRun {
     do {
       this.abort.signal.throwIfAborted();
       const page = await this.gp.albumsPage(pageId);
-      albums.push(...page.albums);
+      albums.push(...page.items);
       pageId = page.nextPageId;
     } while (pageId);
     this.update({ phase: "albums", albumsRead: 0, albumsTotal: albums.length });
@@ -323,7 +440,7 @@ export class BackupRun {
       result.push({ album, items });
       this.update({ albumsRead: result.length });
     }
-    this.cb.onLog("info", `Read ${albums.length} albums.`);
+    this.cb.onLog("info", `Read ${plural(albums.length, "album")}.`);
     return result;
   }
 
@@ -377,8 +494,8 @@ export class BackupRun {
     }
     this.cb.onLog(
       "info",
-      `Wrote ${albums.length} album manifests` +
-        (missing ? ` (${missing} items not backed up yet).` : "."),
+      `Saved ${plural(albums.length, "album file")}.` +
+        (missing ? ` Album entries without a local file: ${formatCount(missing)}.` : ""),
     );
   }
 
@@ -407,7 +524,10 @@ export class BackupRun {
           this.cb.onLog("error", `${item.mediaKey}: ${String(err)}`);
           // Something systematic is wrong (permissions, session); don't grind through the library.
           if (++failStreak >= MAX_FAIL_STREAK) {
-            this.cb.onLog("error", `${MAX_FAIL_STREAK} downloads failed in a row, stopping.`);
+            this.cb.onLog(
+              "error",
+              `Stopping the backup after ${MAX_FAIL_STREAK} consecutive download failures.`,
+            );
             this.abort.abort();
           }
         }
@@ -438,7 +558,10 @@ export class BackupRun {
       p = this.gp.bulkInfo(keys).then(
         (infos) => new Map(infos.map((x) => [x.mediaKey, x])),
         (err: unknown) => {
-          this.cb.onLog("warn", `Could not fetch file names (${String(err)}); using fallbacks.`);
+          this.cb.onLog(
+            "warn",
+            `Could not get file names from Google Photos. Using alternative names. ${String(err)}`,
+          );
           return new Map<string, BulkInfo>();
         },
       );
@@ -449,7 +572,8 @@ export class BackupRun {
   }
 
   private async backupItem({ item, album }: WorkItem, info: BulkInfo | undefined) {
-    const parts = dateFolder(item.timestamp, item.timezoneOffset);
+    const parts: string[] = dateFolder(item.timestamp, item.timezoneOffset);
+    if (parts[0] === "unknown-date") this.signals.unknownDate++;
     if (album) parts.unshift(ALBUM_ONLY_DIR);
     const dir = await this.dir(parts);
     const folder = parts.join("/");
@@ -466,22 +590,29 @@ export class BackupRun {
     }
 
     const details = await this.gp.itemDetails(item.mediaKey, album);
+    this.signals.downloaded++;
+    if (!info?.fileName) this.signals.noFileInfo++;
+    if (!details.downloadUrl) this.signals.noDownloadUrl++;
     const isVideo = item.duration !== undefined;
     const url = details.downloadUrl ?? `${item.thumb}=${isVideo ? "dv" : "d"}`;
-    const res = await this.fetchOk(url);
+    const watch = stallWatch(STALL_MS);
+    const res = await this.fetchOk(url, watch);
 
     const fallbackName = `${item.mediaKey}.${extFromMime(res.headers.get("content-type")) ?? "bin"}`;
     const rawName =
       info?.fileName ??
       fileNameFromDisposition(res.headers.get("content-disposition")) ??
       fallbackName;
+    if (rawName === fallbackName) this.signals.idNames++;
     const name = await this.claimName(dir, folder, sanitizeFileName(rawName), item.mediaKey);
-    const size = await this.writeResponse(dir, name, res);
+    const size = await this.writeResponse(dir, name, res, watch);
     const entry = this.entry(item, info, `${folder}/${name}`, size, album);
 
+    if (this.opts.livePhotoVideos && item.isLivePhoto) this.signals.liveExpected++;
     if (this.opts.livePhotoVideos && item.isLivePhoto && details.livePhotoVideoUrl) {
       try {
-        const liveRes = await this.fetchOk(details.livePhotoVideoUrl);
+        const liveWatch = stallWatch(STALL_MS);
+        const liveRes = await this.fetchOk(details.livePhotoVideoUrl, liveWatch);
         const ext = extFromMime(liveRes.headers.get("content-type")) ?? "mp4";
         const liveName = await this.claimName(
           dir,
@@ -489,10 +620,11 @@ export class BackupRun {
           `${splitExt(name)[0]}.${ext}`,
           item.mediaKey,
         );
-        await this.writeResponse(dir, liveName, liveRes);
+        await this.writeResponse(dir, liveName, liveRes, liveWatch);
         entry.livePath = `${folder}/${liveName}`;
+        this.signals.liveSaved++;
       } catch (err) {
-        this.cb.onLog("warn", `${name}: live photo video failed: ${String(err)}`);
+        this.cb.onLog("warn", `Could not save the Live Photo video for ${name}: ${String(err)}`);
       }
     }
     this.record(item.mediaKey, entry);
@@ -517,17 +649,24 @@ export class BackupRun {
     };
   }
 
-  private async fetchOk(url: string): Promise<Response> {
+  private async fetchOk(url: string, watch: StallWatch): Promise<Response> {
     const host = new URL(url).host;
     let res: Response;
     try {
-      res = await fetch(url, { credentials: "include", signal: this.abort.signal });
+      res = await fetch(url, {
+        credentials: "include",
+        signal: AbortSignal.any([this.abort.signal, watch.signal]),
+      });
     } catch (err) {
+      watch.stop();
       // A bare "Failed to fetch" is usually a missing host_permissions entry (CORS).
       if (err instanceof TypeError) throw new Error(`${err.message} (${host})`);
       throw err;
     }
-    if (!res.ok || !res.body) throw new Error(`HTTP ${res.status} from ${new URL(res.url).host}`);
+    if (!res.ok || !res.body) {
+      watch.stop();
+      throw new Error(`HTTP ${res.status} from ${new URL(res.url).host}`);
+    }
     return res;
   }
 
@@ -549,24 +688,32 @@ export class BackupRun {
     return candidate;
   }
 
-  private async writeResponse(dir: FileSystemDirectoryHandle, name: string, res: Response) {
+  private async writeResponse(
+    dir: FileSystemDirectoryHandle,
+    name: string,
+    res: Response,
+    watch: StallWatch,
+  ) {
     const handle = await dir.getFileHandle(name, { create: true });
     let size = 0;
     const counter = new TransformStream<Uint8Array, Uint8Array>({
       transform: (chunk, ctl) => {
         size += chunk.byteLength;
+        watch.kick();
         this.update({ bytes: this.progress.bytes + chunk.byteLength }, true);
         ctl.enqueue(chunk);
       },
     });
     try {
       await res.body!.pipeThrough(counter).pipeTo(await handle.createWritable(), {
-        signal: this.abort.signal,
+        signal: AbortSignal.any([this.abort.signal, watch.signal]),
       });
       return size;
     } catch (err) {
       await dir.removeEntry(name).catch(() => {});
       throw err;
+    } finally {
+      watch.stop();
     }
   }
 

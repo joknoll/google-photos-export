@@ -4,6 +4,7 @@
  * Runs inside the content script on photos.google.com so requests are
  * same-origin and carry the user's session cookies. Endpoint shape and
  * rpcids come from https://github.com/xob0t/Google-Photos-Toolkit.
+ * Browser-only: uses `document` and `location` of photos.google.com.
  */
 
 export interface WizData {
@@ -16,6 +17,8 @@ export interface WizData {
   /** App path prefix, e.g. `/_/PhotosUi/` (`eptZe`). */
   path: string;
 }
+
+const RPC_TIMEOUT_MS = 60_000;
 
 const WIZ_KEYS = { at: "SNlM0e", sid: "FdrFJe", bl: "cfb2h", path: "eptZe" } as const;
 
@@ -75,6 +78,11 @@ export class BatchExecuteClient {
     return (this.wiz = parsed);
   }
 
+  /** Google Photos build label (`bl`), e.g. `boq_photos_20261120.04_p0`. */
+  async buildLabel(): Promise<string> {
+    return (await this.loadWiz(false)).bl;
+  }
+
   async call(rpcid: string, data: unknown): Promise<unknown> {
     let lastError: unknown;
     for (let attempt = 0; attempt < 4; attempt++) {
@@ -97,6 +105,8 @@ export class BatchExecuteClient {
           credentials: "include",
           headers: { "content-type": "application/x-www-form-urlencoded;charset=UTF-8" },
           body,
+          // A hung request would otherwise stall the whole backup; the loop retries.
+          signal: AbortSignal.timeout(RPC_TIMEOUT_MS),
         });
         if (!res.ok) throw new Error(`${rpcid}: HTTP ${res.status}`);
         return parseBatchResponse(await res.text(), rpcid);

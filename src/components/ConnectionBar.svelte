@@ -5,18 +5,18 @@
 
   let {
     photosConnected,
+    showOpenPhotos,
     folder,
     folderGranted,
     running,
     onChooseFolder,
-    onGrantFolder,
   }: {
     photosConnected: boolean;
+    showOpenPhotos: boolean;
     folder?: FileSystemDirectoryHandle;
     folderGranted: boolean;
     running: boolean;
     onChooseFolder: () => void;
-    onGrantFolder: () => void;
   } = $props();
   const folderName = $derived(folder ? folder.name || "Backup folder" : undefined);
 </script>
@@ -28,12 +28,12 @@
       <span class="title-medium">Google Photos</span>
       <span class="status body-medium" class:ok={photosConnected} class:warn={!photosConnected}>
         <span class="dot"></span>
-        {photosConnected ? "Connected through an open tab" : "No Google Photos tab open"}
+        {photosConnected ? "Connected" : "Not connected"}
       </span>
     </div>
-    {#if !photosConnected}
+    {#if !photosConnected && showOpenPhotos}
       <div class="actions">
-        <Button variant="tonal" href={PHOTOS_URL} icon="openInNew">Open</Button>
+        <Button variant="tonal" href={PHOTOS_URL} icon="openInNew">Open Google Photos</Button>
       </div>
     {/if}
   </div>
@@ -51,22 +51,19 @@
       >
         <span class="dot"></span>
         {#if !folderName}
-          Not chosen yet
+          No folder selected
         {:else if folderGranted}
           Access granted
         {:else}
-          Chrome needs permission again
+          Access required
         {/if}
       </span>
     </div>
-    <div class="actions">
-      {#if folderName && !folderGranted}
-        <Button variant="tonal" icon="lock" onclick={onGrantFolder}>Allow</Button>
-      {/if}
-      {#if folderName}
-        <Button variant="text" onclick={onChooseFolder} disabled={running}>Change</Button>
-      {/if}
-    </div>
+    {#if folderName}
+      <div class="actions">
+        <Button variant="text" onclick={onChooseFolder} disabled={running}>Change folder</Button>
+      </div>
+    {/if}
   </div>
 </section>
 

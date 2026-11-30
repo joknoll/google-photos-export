@@ -69,9 +69,9 @@
     <div class="body">
       <span class="title-medium">Check library</span>
       {#if scan === "active"}
-        <span class="detail body-medium">{plural(p.scanned, "item")} found so far</span>
+        <span class="detail body-medium">{plural(p.scanned, "item")} found</span>
         <LinearProgress
-          label="Library scan"
+          label="Checking library"
           value={expectedLibrary ? Math.min(p.scanned / expectedLibrary, 0.99) : undefined}
         />
       {:else if scan !== "pending"}
@@ -101,7 +101,7 @@
         {:else if st === "done"}
           <span class="detail body-medium">
             {plural(p.albumsTotal, "album")}{albumOnlyItems
-              ? ` · ${formatCount(p.newFromAlbums)} new from shared albums`
+              ? ` · ${formatCount(p.newFromAlbums)} new items outside your library`
               : ""}
           </span>
         {/if}
@@ -112,26 +112,24 @@
   <li class={dl}>
     {@render marker(dl)}
     <div class="body">
-      <span class="title-medium">Download new items</span>
-      {#if dl === "active"}
-        <span class="detail body-medium">
-          <strong>{formatCount(handled)}</strong> of {formatCount(p.total)}
-          · {formatBytes(p.bytes)}
-          {#if rate}· {formatBytes(rate)}/s{/if}
-          {#if eta !== undefined && handled > 0}· about {formatDuration(eta)} left{/if}
-        </span>
-        <LinearProgress label="Downloads" value={p.total ? handled / p.total : 1} />
-      {:else if dl !== "pending"}
+      <span class="title-medium">Download files</span>
+      {#if dl !== "pending"}
         <span class="detail body-medium">
           {#if p.total === 0}
-            Nothing new to download
+            No files to download
           {:else}
-            {formatCount(p.done)} of {formatCount(p.total)} · {formatBytes(p.bytes)}
+            <strong>{formatCount(p.done)}</strong> of {formatCount(p.total)} backed up
+            {#if p.failed}· <span class="failed">{formatCount(p.failed)} failed</span>{/if}
+            · {formatBytes(p.bytes)} transferred
+            {#if dl === "active"}
+              {#if rate}· {formatBytes(rate)}/s{/if}
+              {#if eta !== undefined && handled > 0}· about {formatDuration(eta)} left{/if}
+            {/if}
           {/if}
         </span>
       {/if}
-      {#if p.failed}
-        <span class="failed body-medium"><Icon name="warning" size={16} /> {plural(p.failed, "item")} failed</span>
+      {#if dl === "active"}
+        <LinearProgress label="Downloads" value={p.total ? handled / p.total : 1} />
       {/if}
     </div>
   </li>
@@ -141,13 +139,13 @@
     <li class={st}>
       {@render marker(st)}
       <div class="body">
-        <span class="title-medium">Save album files</span>
+        <span class="title-medium">Export album lists</span>
         {#if st === "done"}
-          <span class="detail body-medium">{plural(p.albumsTotal, "file")} in <code>.gphotos-backup/albums</code></span>
+          <span class="detail body-medium">{plural(p.albumsTotal, "list")} in <code>.gphotos-backup/albums</code></span>
         {:else if st === "active"}
-          <LinearProgress label="Album files" />
+          <LinearProgress label="Exporting album lists" />
         {:else if ended && st === "pending"}
-          <span class="detail body-medium">Skipped; written after all downloads finish</span>
+          <span class="detail body-medium">Album lists were not exported.</span>
         {/if}
       </div>
     </li>
@@ -237,9 +235,6 @@
     font-weight: 500;
   }
   .failed {
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
     color: var(--error);
   }
 </style>

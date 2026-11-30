@@ -1,0 +1,57 @@
+{
+  "rpcid": "EWgK9e",
+  "recordedAt": "2026-11-30T00:00:00.000Z",
+  "synthetic": true,
+  "request": [
+    [[["AF1QipKey000000000001"], ["AF1QipKey000000000002"]]],
+    [
+      [
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null
+      ]
+    ]
+  ],
+  "response": [
+    [
+      null,
+      [
+        ["AF1QipKey000000000001", [null, null, "desc", "IMG_0001.HEIC", null, null, 1, 2, 3, 4242]],
+        ["AF1QipKey000000000002", [null, null, null, "IMG_0002.JPG", null, null, 1, 2, 3, 1234]]
+      ]
+    ]
+  ]
+}

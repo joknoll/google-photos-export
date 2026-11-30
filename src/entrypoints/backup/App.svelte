@@ -11,8 +11,16 @@
   import { GooglePhotos, PHOTOS_URL } from "@/lib/gphotos";
   import { hasPermission, loadRootHandle, saveRootHandle } from "@/lib/handle-store";
   import { DEV_BRIDGE, isDevMessage } from "@/lib/dev-bridge";
-  import { formatBytes, formatCount, formatDuration, formatWhen, plural } from "@/lib/format";
+  import {
+    formatBytes,
+    formatCount,
+    formatDuration,
+    formatTime,
+    formatWhen,
+    plural,
+  } from "@/lib/format";
   import ActivityLog, { type LogLine } from "@/components/ActivityLog.svelte";
+  import CompatCard from "@/components/CompatCard.svelte";
   import Button from "@/components/Button.svelte";
   import ConnectionBar from "@/components/ConnectionBar.svelte";
   import Icon, { type IconName } from "@/components/Icon.svelte";
@@ -76,7 +84,7 @@
   // ---- actions -------------------------------------------------------------
 
   function addLog(level: LogLine["level"], msg: string) {
-    log = [...log.slice(-999), { time: new Date().toLocaleTimeString(), level, msg }];
+    log = [...log.slice(-999), { time: formatTime(), level, msg }];
   }
 
   async function findPhotosTab() {
@@ -106,7 +114,8 @@
       summary = undefined;
       await loadSummary();
     } catch (err) {
-      if ((err as DOMException).name !== "AbortError") addLog("error", String(err));
+      if ((err as DOMException).name !== "AbortError")
+        addLog("error", `Could not select the backup folder: ${String(err)}`);
     }
   }
 
@@ -167,13 +176,13 @@
       case "needsPhotos":
         return { label: "Open Google Photos", icon: "openInNew", href: PHOTOS_URL };
       case "ready": {
-        const interrupted = finished && progress.phase !== "done";
-        const retry = finished && progress.phase === "done" && progress.failed > 0;
+        const stopped = progress.phase === "stopped";
+        const retry = progress.phase === "error" || (progress.phase === "done" && progress.failed > 0);
         return {
-          label: interrupted
+          label: stopped
             ? "Continue backup"
             : retry
-              ? "Run again"
+              ? "Retry backup"
               : hasBackup
                 ? "Update backup"
                 : "Start backup",
@@ -196,38 +205,44 @@
       return {
         tone: "error",
         icon: "error" as IconName,
-        title: "The backup stopped because of an error",
-        text: `${p.error ?? "Unknown error"}. Files saved so far are kept; run again to continue.`,
+        title: "Backup failed",
+        text: "Files already backed up are still in the folder.",
       };
     if (p.phase === "stopped")
       return {
         tone: "neutral",
         icon: "stop" as IconName,
-        title: "Backup paused",
+        title: "Backup stopped",
         text:
           p.total > 0
-            ? `${formatCount(p.done)} of ${plural(p.total, "item")} downloaded. Run again to continue where it left off.`
-            : "Run again to continue.",
+            ? `${formatCount(p.done)} of ${plural(p.total, "item")} backed up.`
+            : "Files already backed up are still in the folder.",
       };
     if (p.failed)
       return {
         tone: "warning",
         icon: "warning" as IconName,
-        title: `Done, but ${plural(p.failed, "item")} couldn't be downloaded`,
-        text: "They'll be tried again on the next run.",
+        title: `${plural(p.failed, "download")} failed`,
+      };
+    if (p.warnings.length)
+      return {
+        tone: "warning",
+        icon: "warning" as IconName,
+        title: "Backup finished with warnings",
+        text: "Google Photos may have changed. Some files or details could be missing.",
       };
     if (p.total === 0)
       return {
         tone: "success",
         icon: "checkCircle" as IconName,
-        title: "Already up to date",
-        text: "No new photos or videos since the last backup.",
+        title: "Backup up to date",
+        text: "No new files to download.",
       };
     return {
       tone: "success",
       icon: "checkCircle" as IconName,
       title: "Backup complete",
-      text: `${plural(p.done, "new item")} · ${formatBytes(p.bytes)} in ${formatDuration(elapsed)}`,
+      text: `${plural(p.done, "item")} backed up · ${formatBytes(p.bytes)} transferred in ${formatDuration(elapsed)}`,
     };
   });
 
@@ -242,9 +257,9 @@
         ? "Reading albums…"
         : progress.phase === "downloading"
           ? progress.total
-            ? `Downloading ${formatCount(progress.total)} new ${progress.total === 1 ? "item" : "items"}`
-            : "Nothing new to download"
-          : "Saving album files…",
+            ? "Downloading files…"
+            : "No files to download"
+          : "Exporting album lists…",
   );
 
   // ---- tab title + toolbar badge ------------------------------------------
@@ -261,7 +276,10 @@
         badge = "…";
         title = "Backing up…";
       }
-    } else if (progress.phase === "error" || (progress.phase === "done" && progress.failed)) {
+    } else if (
+      progress.phase === "error" ||
+      (progress.phase === "done" && (progress.failed || progress.warnings.length))
+    ) {
       badge = "!";
       color = "#b3261e";
       title = "Backup needs attention";
@@ -333,6 +351,7 @@
     };
     if (DEV_BRIDGE) browser.runtime.onMessage.addListener(onDevMessage);
 
+
     return () => {
       if (DEV_BRIDGE) browser.runtime.onMessage.removeListener(onDevMessage);
       browser.tabs.onUpdated.removeListener(onTabUpdated);
@@ -360,19 +379,19 @@
   <p class="body-large muted stats">
     {formatBytes(s.bytes)}
     {#if s.albums}· {plural(s.albums, "album")}{/if}
-    {#if s.albumOnly}· {formatCount(s.albumOnly)} from shared albums{/if}
+    {#if s.albumOnly}· {formatCount(s.albumOnly)} from outside your library{/if}
   </p>
   {#if s.lastRun && !finished}
     <p class="body-medium muted">
       {#if s.lastRun.result === "done"}
-        Last updated {formatWhen(s.lastRun.finishedAt)}{s.lastRun.failed
-          ? ` · ${plural(s.lastRun.failed, "item")} failed`
+        Last backup: {formatWhen(s.lastRun.finishedAt)}{s.lastRun.failed
+          ? ` · ${plural(s.lastRun.failed, "failed download")}`
           : ""}
       {:else}
-        Last run {s.lastRun.result === "error" ? "failed" : "was stopped"}
-        {formatWhen(s.lastRun.finishedAt)} after {formatCount(s.lastRun.downloaded)} of {formatCount(
-          s.lastRun.total,
-        )} downloads. Update to continue.
+        Last backup {s.lastRun.result === "error" ? "failed" : "stopped"}
+        {formatWhen(s.lastRun.finishedAt)}{s.lastRun.total
+          ? ` · ${formatCount(s.lastRun.downloaded)} of ${plural(s.lastRun.total, "item")} backed up`
+          : ""}
       {/if}
     </p>
   {:else if s.newestSavedAt && !finished}
@@ -382,17 +401,17 @@
 
 <header class="top-bar">
   <span class="mark" aria-hidden="true"><Icon name="cloudDownload" size={22} /></span>
-  <h1 class="title-large">Photos Backup</h1>
+  <h1 class="title-large">Google Photos Backup</h1>
 </header>
 
 <main>
   <ConnectionBar
     photosConnected={!!photos}
+    showOpenPhotos={view !== "needsPhotos"}
     folder={root}
     folderGranted={rootGranted}
     {running}
     onChooseFolder={chooseFolder}
-    onGrantFolder={grantAccess}
   />
 
   <section class="card status" aria-live="polite">
@@ -401,12 +420,22 @@
         <Icon name={result.icon} />
         <div>
           <p class="title-medium">{result.title}</p>
-          <p class="body-medium">{result.text}</p>
+          {#if progress.phase === "error" && progress.error}
+            <p class="body-medium">{progress.error}</p>
+          {/if}
+          {#if result.text}
+            <p class="body-medium">{result.text}</p>
+          {/if}
           {#if Object.keys(progress.failures).length}
             <ul class="reasons">
               {#each Object.entries(progress.failures) as [reason, n] (reason)}
                 <li class="label-medium">{reason} · {formatCount(n)}</li>
               {/each}
+            </ul>
+          {/if}
+          {#if progress.warnings.length}
+            <ul class="warnings body-medium">
+              {#each progress.warnings as w (w)}<li>{w}</li>{/each}
             </ul>
           {/if}
         </div>
@@ -424,43 +453,40 @@
       </div>
       <p class="keep-open body-medium">
         <Icon name="info" size={18} />
-        Keep this tab and Google Photos open until the backup finishes.
+        Keep this tab and the Google Photos tab open until the backup finishes.
       </p>
     {:else if view === "needsFolder"}
-      <h2 class="headline-small">Keep a copy of your Google Photos on this computer</h2>
-      <ul class="points body-large muted">
-        <li>Photos and videos are saved in their original quality, sorted into year and month folders.</li>
-        <li>Choose the same folder next time and only new items are downloaded.</li>
-        <li>Albums are saved as small lists that point to the files, so nothing is stored twice.</li>
-      </ul>
-    {:else if view === "needsPermission"}
-      <h2 class="headline-small">Allow access to “{root?.name}”</h2>
+      <h2 class="headline-small">Back up to this computer</h2>
       <p class="body-large muted">
-        Chrome asks again after a restart. Your backup is still there; nothing is downloaded until you start.
+        Photos and videos go into folders by year and month. Use the same folder for future backups
+        to skip items already backed up.
+      </p>
+    {:else if view === "needsPermission"}
+      <h2 class="headline-small">Folder access required</h2>
+      <p class="body-large muted">
+        Allow Chrome to read and write files in “{root?.name}”.
       </p>
     {:else if !summary}
-      <p class="body-large muted">Reading backup…</p>
+      <p class="body-large muted">Reading the backup folder…</p>
     {:else if hasBackup}
       {@render backupStats(summary)}
     {:else}
-      <h2 class="headline-small">Ready for the first backup</h2>
+      <h2 class="headline-small">Back up to “{root?.name}”</h2>
       <p class="body-large muted">
-        Your whole library will be downloaded into <strong>{root?.name}</strong>. Large libraries can take
-        hours, so keep this tab and Google Photos open. You can stop at any time and continue later.
+        A first backup can take hours for a large library. You can stop and continue later.
       </p>
     {/if}
 
     {#if summary?.indexUnreadable && !running}
       <p class="note warning body-medium">
         <Icon name="warning" size={18} />
-        The backup index couldn't be read. The next run sets it aside and recognises files already on disk
-        by name and size.
+        The backup index is unreadable. The next backup will try to match existing files by name and size.
       </p>
     {/if}
 
     {#if view === "needsPhotos"}
       <p class="body-medium muted">
-        Sign in to Google Photos in a new tab, then come back here. The backup runs through that tab.
+        Sign in to Google Photos if prompted, then return to this tab.
       </p>
     {/if}
 
@@ -480,8 +506,8 @@
 
     <div class="actions">
       {#if running}
-        <Button size="m" variant="outlined" icon="stop" onclick={() => run?.stop()}>Stop</Button>
-        <span class="body-medium muted">Safe to stop: the next run picks up where this one left off.</span>
+        <Button size="m" variant="outlined" icon="stop" onclick={() => run?.stop()}>Stop backup</Button>
+        <span class="body-medium muted">Files already backed up will stay in the folder.</span>
       {:else}
         {@render primaryButton()}
       {/if}
@@ -489,6 +515,7 @@
   </section>
 
   <SettingsCard bind:opts disabled={running} onchange={saveOptions} />
+  <CompatCard {photos} disabled={running} />
   <ActivityLog {log} />
 </main>
 
@@ -560,12 +587,6 @@
   }
   .stats {
     margin-bottom: 4px !important;
-  }
-  .points {
-    margin: 0;
-    padding-left: 20px;
-    display: grid;
-    gap: 6px;
   }
   .run-head {
     display: flex;
@@ -640,6 +661,12 @@
     gap: 6px;
     margin: 8px 0 0;
     padding: 0;
+  }
+  .warnings {
+    margin: 8px 0 0;
+    padding-left: 18px;
+    display: grid;
+    gap: 2px;
   }
   .reasons li {
     padding: 4px 10px;

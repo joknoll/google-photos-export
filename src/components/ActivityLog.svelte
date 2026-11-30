@@ -5,10 +5,9 @@
 <script lang="ts">
   import { tick } from "svelte";
   import Button from "./Button.svelte";
-  import Icon from "./Icon.svelte";
+  import Disclosure from "./Disclosure.svelte";
 
   let { log }: { log: LogLine[] } = $props();
-  let open = $state(false);
   let copied = $state(false);
   let list = $state<HTMLOListElement>();
 
@@ -32,21 +31,8 @@
   }
 </script>
 
-<section class="activity">
-  <button
-    type="button"
-    class="header m3-layer"
-    aria-expanded={open}
-    aria-controls="activity-body"
-    onclick={() => (open = !open)}
-  >
-    <Icon name="info" />
-    <span class="title-medium grow">Activity</span>
-    {#if problems}<span class="badge label-medium">{problems}</span>{/if}
-    <span class="chevron" class:open><Icon name="expandMore" /></span>
-  </button>
-  {#if open}
-    <div class="body" id="activity-body">
+<Disclosure icon="info" title="Backup log" badge={problems}>
+    <div class="content">
       {#if log.length}
         <ol class="log" bind:this={list}>
           {#each log as line, i (i)}
@@ -63,52 +49,14 @@
           </Button>
         </div>
       {:else}
-        <p class="body-medium muted empty">Nothing yet. Details of each backup show up here.</p>
+        <p class="body-medium muted empty">No activity in this tab yet.</p>
       {/if}
     </div>
-  {/if}
-</section>
+</Disclosure>
 
 <style>
-  .activity {
-    border-radius: var(--shape-xl);
-    box-shadow: inset 0 0 0 1px var(--outline-variant);
-    overflow: hidden;
-  }
-  .header {
-    display: flex;
-    align-items: center;
-    gap: 16px;
-    width: 100%;
-    padding: 16px 20px;
-    border: none;
-    background: none;
-    text-align: left;
-    cursor: pointer;
-    color: var(--on-surface-variant);
-  }
-  .grow {
-    flex: 1;
-    color: var(--on-surface);
-  }
-  .badge {
-    min-width: 20px;
-    height: 20px;
-    padding: 0 6px;
-    border-radius: var(--shape-full);
-    background: var(--error);
-    color: var(--surface);
-    display: grid;
-    place-items: center;
-  }
-  .chevron {
-    transition: rotate 200ms var(--ease-standard);
-  }
-  .chevron.open {
-    rotate: 180deg;
-  }
-  .body {
-    padding: 0 12px 8px;
+  .content {
+    padding: 0 4px;
   }
   .empty {
     margin: 0 8px 12px;

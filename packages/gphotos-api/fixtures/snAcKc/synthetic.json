@@ -1,0 +1,47 @@
+{
+  "rpcid": "snAcKc",
+  "recordedAt": "2026-11-30T00:00:00.000Z",
+  "synthetic": true,
+  "request": ["AF1QipAlbum000000001", null, null, "authkey123"],
+  "response": [
+    null,
+    [
+      [
+        "AF1QipAlbumItem00001",
+        ["https://lh3.googleusercontent.com/AF1QipAlbumItem00001-thumb", 4032, 3024],
+        1700000000000,
+        "dedup-001",
+        3600000,
+        1700000001000,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        false,
+        {}
+      ],
+      [
+        "AF1QipAlbumItem00002",
+        ["https://lh3.googleusercontent.com/AF1QipAlbumItem00002-thumb", 4032, 3024],
+        1650000000000,
+        "dedup-shared-1",
+        3600000,
+        1650000001000,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        false,
+        {}
+      ]
+    ],
+    "p2",
+    ["AF1QipAlbum000000001", "Holiday"]
+  ]
+}

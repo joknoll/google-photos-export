@@ -1,0 +1,16 @@
+{
+  "rpcid": "VrseUb",
+  "recordedAt": "2026-11-30T00:00:00.000Z",
+  "synthetic": true,
+  "request": ["AF1QipKey000000000002", null, null, null, null],
+  "response": [
+    [
+      "AF1QipKey000000000002",
+      null,
+      {
+        "146008172": [1, 2, 3, "https://video-downloads.googleusercontent.com/live"]
+      }
+    ],
+    "https://photos.fife.usercontent.google.com/download"
+  ]
+}

@@ -17,9 +17,13 @@
     "test": "vp test",
     "build:bridge": "WXT_DEV_BRIDGE=1 wxt build"
   },
+  "dependencies": {
+    "gphotos-api": "workspace:*"
+  },
   "devDependencies": {
     "@fontsource-variable/google-sans-flex": "^5.3.2",
     "@tsconfig/svelte": "^5.0.8",
+    "@types/node": "^26.6.11",
     "@wxt-dev/module-svelte": "^2.0.4",
     "svelte": "^5.53.7",
     "svelte-check": "^4.4.4",

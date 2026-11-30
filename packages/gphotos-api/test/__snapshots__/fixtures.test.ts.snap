@@ -1,0 +1,107 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`fixtures > EWgK9e/synthetic.json 1`] = `
+[
+  {
+    "description": "desc",
+    "fileName": "IMG_0001.HEIC",
+    "mediaKey": "AF1QipKey000000000001",
+    "size": 4242,
+  },
+  {
+    "fileName": "IMG_0002.JPG",
+    "mediaKey": "AF1QipKey000000000002",
+    "size": 1234,
+  },
+]
+`;
+
+exports[`fixtures > VrseUb/synthetic.json 1`] = `
+{
+  "downloadUrl": "https://photos.fife.usercontent.google.com/download",
+  "livePhotoVideoUrl": "https://video-downloads.googleusercontent.com/live",
+}
+`;
+
+exports[`fixtures > Z5xsfc/synthetic.json 1`] = `
+{
+  "items": [
+    {
+      "authKey": "authkey123",
+      "isShared": true,
+      "itemCount": 42,
+      "mediaKey": "AF1QipAlbum000000001",
+      "title": "Holiday",
+    },
+    {
+      "isShared": false,
+      "itemCount": 3,
+      "mediaKey": "AF1QipAlbum000000002",
+      "title": "Garden",
+    },
+  ],
+  "nextPageId": undefined,
+}
+`;
+
+exports[`fixtures > lcxiM/synthetic.json 1`] = `
+{
+  "items": [
+    {
+      "dedupKey": "dedup-001",
+      "duration": 5000,
+      "isArchived": false,
+      "isLivePhoto": false,
+      "mediaKey": "AF1QipKey000000000001",
+      "thumb": "https://lh3.googleusercontent.com/AF1QipKey000000000001-thumb",
+      "timestamp": 1700000000000,
+      "timezoneOffset": 3600000,
+    },
+    {
+      "dedupKey": "dedup-002",
+      "isArchived": false,
+      "isLivePhoto": true,
+      "mediaKey": "AF1QipKey000000000002",
+      "thumb": "https://lh3.googleusercontent.com/AF1QipKey000000000002-thumb",
+      "timestamp": 1690000000000,
+      "timezoneOffset": 3600000,
+    },
+    {
+      "dedupKey": "dedup-003",
+      "isArchived": true,
+      "isLivePhoto": false,
+      "mediaKey": "AF1QipKey000000000003",
+      "thumb": "https://lh3.googleusercontent.com/AF1QipKey000000000003-thumb",
+      "timestamp": 1680000000000,
+      "timezoneOffset": 3600000,
+    },
+  ],
+  "nextPageId": "page2token",
+}
+`;
+
+exports[`fixtures > snAcKc/synthetic.json 1`] = `
+{
+  "items": [
+    {
+      "dedupKey": "dedup-001",
+      "isArchived": false,
+      "isLivePhoto": false,
+      "mediaKey": "AF1QipAlbumItem00001",
+      "thumb": "https://lh3.googleusercontent.com/AF1QipAlbumItem00001-thumb",
+      "timestamp": 1700000000000,
+      "timezoneOffset": 3600000,
+    },
+    {
+      "dedupKey": "dedup-shared-1",
+      "isArchived": false,
+      "isLivePhoto": false,
+      "mediaKey": "AF1QipAlbumItem00002",
+      "thumb": "https://lh3.googleusercontent.com/AF1QipAlbumItem00002-thumb",
+      "timestamp": 1650000000000,
+      "timezoneOffset": 3600000,
+    },
+  ],
+  "nextPageId": "p2",
+}
+`;

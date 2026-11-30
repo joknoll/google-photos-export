@@ -1,0 +1,66 @@
+{
+  "rpcid": "lcxiM",
+  "recordedAt": "2026-11-30T00:00:00.000Z",
+  "synthetic": true,
+  "request": [null, null, 500, null, 1, 3],
+  "response": [
+    [
+      [
+        "AF1QipKey000000000001",
+        ["https://lh3.googleusercontent.com/AF1QipKey000000000001-thumb", 4032, 3024],
+        1700000000000,
+        "dedup-001",
+        3600000,
+        1700000001000,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        false,
+        {
+          "76647426": [5000]
+        }
+      ],
+      [
+        "AF1QipKey000000000002",
+        ["https://lh3.googleusercontent.com/AF1QipKey000000000002-thumb", 4032, 3024],
+        1690000000000,
+        "dedup-002",
+        3600000,
+        1690000001000,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        false,
+        {
+          "146008172": [1, 2]
+        }
+      ],
+      [
+        "AF1QipKey000000000003",
+        ["https://lh3.googleusercontent.com/AF1QipKey000000000003-thumb", 4032, 3024],
+        1680000000000,
+        "dedup-003",
+        3600000,
+        1680000001000,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        true,
+        {}
+      ]
+    ],
+    "page2token"
+  ]
+}

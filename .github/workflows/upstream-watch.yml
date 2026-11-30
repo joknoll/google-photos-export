@@ -1,0 +1,31 @@
+# Weekly: open an issue when Google Photos Toolkit changes its API code.
+# GPTK talks to the same undocumented API; its fixes are often the first
+# sign that Google changed something.
+name: Watch upstream API changes
+
+on:
+  schedule:
+    - cron: "17 6 * * 1"
+  workflow_dispatch:
+
+permissions:
+  issues: write
+
+jobs:
+  watch:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check Google-Photos-Toolkit commits to src/api
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          since=$(date -u -d '8 days ago' +%Y-%m-%dT%H:%M:%SZ)
+          commits=$(gh api "repos/xob0t/Google-Photos-Toolkit/commits?path=src/api&since=$since" \
+            --jq '.[] | "- [\(.commit.message | split("\n")[0])](\(.html_url)) (\(.commit.author.date[:10]))"')
+          if [ -z "$commits" ]; then
+            echo "No upstream API changes since $since."
+            exit 0
+          fi
+          title="Upstream API changes in Google Photos Toolkit (week of $(date -u +%Y-%m-%d))"
+          body=$(printf 'Google Photos Toolkit changed its API code:\n\n%s\n\nCheck whether `packages/gphotos-api/src/rpcs.ts` needs the same change, then run the Compatibility check in the extension.' "$commits")
+          gh issue create --repo "$GITHUB_REPOSITORY" --title "$title" --body "$body"

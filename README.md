@@ -52,4 +52,9 @@ vpx scripts/apply-dates.ts ~/Pictures/Gphotos --apply   # set mtimes to capture 
 
 The extension uses your signed-in browser session and an undocumented Google Photos API.
 Changes on Google’s side can break backups.
+Before downloading anything, each backup checks that the API still returns what the extension expects, and stops with an error if not.
+After a backup, warnings point out signs of smaller changes, such as missing file names or Live Photo videos.
 The API request formats are based on [Google Photos Toolkit](https://github.com/xob0t/Google-Photos-Toolkit).
+
+The API client lives in [`packages/gphotos-api`](packages/gphotos-api/README.md),
+along with how to detect and fix API changes. The **Compatibility** card on the backup page checks the API against your own library.

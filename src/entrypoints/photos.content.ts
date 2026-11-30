@@ -1,4 +1,4 @@
-import { BatchExecuteClient } from "@/lib/batchexecute";
+import { BatchExecuteClient } from "gphotos-api";
 import { DEV_BRIDGE, installPageRelay } from "@/lib/dev-bridge";
 import type { ContentRequest, ContentResponse } from "@/lib/messages";
 
@@ -22,6 +22,13 @@ export default defineContentScript({
         if (msg.type === "ping") {
           sendResponse({ ok: true, result: "pong" });
           return false;
+        }
+        if (msg.type === "build") {
+          client.buildLabel().then(
+            (result) => sendResponse({ ok: true, result }),
+            (err: unknown) => sendResponse({ ok: false, error: String(err) }),
+          );
+          return true;
         }
         if (msg.type === "rpc") {
           client.call(msg.rpcid, msg.data).then(
