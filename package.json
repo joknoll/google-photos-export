@@ -3,6 +3,7 @@
   "version": "0.0.0",
   "private": true,
   "description": "Back up your Google Photos library to a local folder",
+  "license": "MIT",
   "type": "module",
   "scripts": {
     "dev": "wxt",

@@ -21,7 +21,7 @@ export type {
 
 export const PHOTOS_URL = "https://photos.google.com/";
 /** Title of the tab group the extension keeps its Google Photos tab in. */
-export const GROUP_TITLE = "Photos Backup";
+export const GROUP_TITLE = "Photo Backup";
 
 /** Most recent raw payload per rpcid, for recording fixtures and diagnostics. */
 export interface RawSample {

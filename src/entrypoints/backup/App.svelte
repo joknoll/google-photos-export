@@ -315,7 +315,7 @@
   $effect(() => {
     let badge = "";
     let color = "#0b57d0";
-    let title = "Google Photos Backup";
+    let title = "Photo Backup";
     if (running) {
       if (progress.phase === "downloading" && progress.total) {
         badge = `${percent}%`;
@@ -453,7 +453,7 @@
 {#if mode === "tab"}
   <header class="top-bar">
     <span class="mark" aria-hidden="true"><Icon name="cloudDownload" size={22} /></span>
-    <h1 class="title-large">Google Photos Backup</h1>
+    <h1 class="title-large">Photo Backup</h1>
     <button type="button" class="icon-btn m3-layer" title="Open in the side panel" onclick={openInSidePanel}>
       <Icon name="sidePanel" size={20} />
     </button>
@@ -619,15 +619,8 @@
     border-radius: 50%;
     display: grid;
     place-items: center;
-    color: #fff;
-    background: conic-gradient(
-      from 200deg,
-      var(--brand-blue),
-      var(--brand-red),
-      var(--brand-yellow),
-      var(--brand-green),
-      var(--brand-blue)
-    );
+    color: var(--on-primary);
+    background: var(--primary);
   }
   main {
     max-width: 840px;

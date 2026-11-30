@@ -95,15 +95,8 @@
     flex-shrink: 0;
   }
   .avatar.photos {
-    color: #fff;
-    background: conic-gradient(
-      from 200deg,
-      var(--brand-blue),
-      var(--brand-red),
-      var(--brand-yellow),
-      var(--brand-green),
-      var(--brand-blue)
-    );
+    color: var(--on-primary);
+    background: var(--primary);
   }
   .avatar.folder {
     background: var(--warning-container);
