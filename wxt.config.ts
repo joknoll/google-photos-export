@@ -12,6 +12,8 @@ export default defineConfig({
     env.mode === "production"
       ? { build: { license: { fileName: `${LICENSE_DIR}/licenses-${licenseFiles++}.json` } } }
       : {},
+  // Release asset name (see .github/workflows/release.yml).
+  zip: { artifactTemplate: "photo-backup-{{packageVersion}}.zip" },
   hooks: {
     "build:done": (wxt, output) => {
       if (wxt.config.mode !== "production") return;
