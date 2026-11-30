@@ -125,6 +125,9 @@ export interface SanitizeOptions {
   keep?: Iterable<string>;
 }
 
+/** Output of an earlier sanitize(), so sanitizing twice changes nothing. */
+const PLACEHOLDER = /^(KEY_\d+|text_\d+|file_\d+\.[A-Za-z0-9]+|https?:\/\/[^/]+\/redacted_\d+)$/;
+
 /** Extension keys whose numbers are personal: 129168200 is an item's location. */
 const PRIVATE_NUMBER_KEYS = new Set(["129168200"]);
 
@@ -159,7 +162,7 @@ export function sanitize<T>(value: T, opts: SanitizeOptions = {}): T {
   const seen = new Map<string, string>();
   const counters = { url: 0, key: 0, file: 0, text: 0 };
   const replace = (s: string): string => {
-    if (keep.has(s) || s.length <= 3) return s;
+    if (keep.has(s) || s.length <= 3 || PLACEHOLDER.test(s)) return s;
     const hit = seen.get(s);
     if (hit) return hit;
     let out: string;
@@ -198,4 +201,45 @@ export interface Fixture {
   synthetic?: boolean;
   request: unknown;
   response: unknown;
+}
+
+// ---- trimming ----------------------------------------------------------------
+
+/**
+ * Shorten the list at `path` to at most `max` items, keeping the items that
+ * together cover the most structural variants (videos, Live Photos,
+ * locations…), so a small fixture still exercises every shape.
+ */
+export function trimList(raw: unknown, path: Path, max: number): unknown {
+  const list = path.reduce<unknown>(
+    (cur, step) => (Array.isArray(cur) && typeof step === "number" ? cur.at(step) : undefined),
+    raw,
+  );
+  if (!Array.isArray(list) || list.length <= max) return raw;
+
+  const shapes = list.map((item) => new Set(shapeOf(item).keys()));
+  const covered = new Set<string>();
+  const picked: number[] = [];
+  while (picked.length < max) {
+    let best = -1;
+    let gain = 0;
+    shapes.forEach((s, i) => {
+      if (picked.includes(i)) return;
+      const g = [...s].filter((p) => !covered.has(p)).length;
+      if (g > gain) [best, gain] = [i, g];
+    });
+    if (best < 0) break;
+    picked.push(best);
+    for (const p of shapes[best]!) covered.add(p);
+  }
+  // Fill up with the first items, keep original order.
+  for (let i = 0; picked.length < Math.min(max, list.length) && i < list.length; i++)
+    if (!picked.includes(i)) picked.push(i);
+  const trimmed = picked.toSorted((a, b) => a - b).map((i) => list[i]);
+
+  const copy = structuredClone(raw) as unknown[];
+  let parent: unknown = copy;
+  for (const step of path.slice(0, -1)) parent = (parent as unknown[])[step as number];
+  (parent as unknown[])[path.at(-1) as number] = trimmed;
+  return copy;
 }

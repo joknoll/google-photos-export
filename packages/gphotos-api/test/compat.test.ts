@@ -83,6 +83,28 @@ describe("checkCompatibility", () => {
     });
   });
 
+  it("falls back like the backup when an item has no download link", async () => {
+    const google = fakeGoogle();
+    const send = async (rpcid: string, data: any) =>
+      rpcid === "VrseUb" && data[0] === "k2" ? [[data[0]], null] : google.send(rpcid, data);
+    const fetched: string[] = [];
+    const report = await checkCompatibility(send, {
+      fetchFile: async (url) => (
+        fetched.push(url),
+        google.fetchFile(url.replace(/.*\/(k\d)=dv$/, "x/$1"))
+      ),
+    });
+    expect(fetched).toContain("https://lh3.googleusercontent.com/k2=dv");
+    expect(byId(report.checks).downloads).toMatchObject({
+      status: "warn",
+      detail: "3 of 3 sample files downloaded; video: no download link, fallback link worked",
+    });
+    expect(byId(report.checks).fileNames).toMatchObject({
+      status: "pass",
+      detail: "2 names match the downloads",
+    });
+  });
+
   it("exports sanitized fixtures that keep rpcids and structure", async () => {
     const google = fakeGoogle();
     const report = await checkCompatibility(google.send, { fetchFile: google.fetchFile });

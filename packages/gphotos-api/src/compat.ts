@@ -197,6 +197,8 @@ export async function checkCompatibility(send: Send, opts: CompatOptions): Promi
     let liveVideos = 0;
     /** What happened per sample, e.g. "video: no download link, fallback link worked". */
     const notes: string[] = [];
+    /** Samples whose name and size could be compared with file info. */
+    let compared = 0;
 
     for (const item of sample) {
       const details = await step("itemDetails", "Download links", () =>
@@ -230,6 +232,7 @@ export async function checkCompatibility(send: Send, opts: CompatOptions): Promi
         notes.push(`${kind}: no download link, fallback link worked`);
         continue;
       }
+      compared++;
       const info = byKey.get(item.mediaKey);
       if (file.fileName) {
         if (info?.fileName === file.fileName) names++;
@@ -270,7 +273,7 @@ export async function checkCompatibility(send: Send, opts: CompatOptions): Promi
         downloads < sample.length ? (downloads ? "warn" : "fail") : notes.length ? "warn" : "pass",
       detail: [`${downloads} of ${sample.length} sample files downloaded`, ...notes].join("; "),
     });
-    if (downloads) {
+    if (compared) {
       add({
         id: "fileNames",
         label: "File names",

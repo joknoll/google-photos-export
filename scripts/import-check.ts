@@ -14,7 +14,9 @@ import {
   diffShapes,
   formatDiff,
   RPC_BY_ID,
+  sanitize,
   shapeOf,
+  trimList,
   type CompatReport,
   type Fixture,
 } from "gphotos-api";
@@ -24,6 +26,7 @@ if (!file) {
   console.error("Usage: vpx scripts/import-check.ts <gphotos-api-check-YYYY-MM-DD.json>");
   process.exit(1);
 }
+const MAX_ITEMS = 12;
 const ROOT = join(import.meta.dirname, "..");
 const FIXTURES = join(ROOT, "packages", "gphotos-api", "fixtures");
 const report = JSON.parse(readFileSync(file, "utf8")) as CompatReport;
@@ -36,7 +39,15 @@ for (const c of report.checks) {
 }
 
 const load = (path: string) => JSON.parse(readFileSync(path, "utf8")) as Fixture;
-for (const fx of report.fixtures) {
+// Scrub again with the current rules: files saved by older versions may
+// contain data the sanitizer has learned to remove since (e.g. locations).
+const clean = sanitize(report.fixtures.map((f) => [f.request, f.response]));
+for (const [i, raw] of report.fixtures.entries()) {
+  // Keep fixtures small: a few items per list, chosen to cover every shape.
+  let response = clean[i]![1];
+  for (const spec of Object.values(RPC_BY_ID[raw.rpcid]?.lists ?? {}))
+    response = trimList(response, spec.list, MAX_ITEMS);
+  const fx: Fixture = { ...raw, request: clean[i]![0], response };
   const dir = join(FIXTURES, fx.rpcid);
   mkdirSync(dir, { recursive: true });
   const previous = readdirSync(dir)

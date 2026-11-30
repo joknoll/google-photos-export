@@ -1,0 +1,570 @@
+{
+  "rpcid": "lcxiM",
+  "recordedAt": "2026-11-30T18:01:40.496Z",
+  "build": "boq_photosuiserver_20261122.06_p0",
+  "request": [null, null, 500, null, 1, 1],
+  "response": [
+    [
+      [
+        "KEY_1",
+        [
+          "https://photos.fife.usercontent.google.com/redacted_1",
+          4032,
+          3024,
+          null,
+          null,
+          null,
+          null,
+          null,
+          [null, null, 1],
+          [11181977]
+        ],
+        1795977223030,
+        "KEY_2",
+        3600000,
+        1795979602248,
+        null,
+        [
+          [1],
+          [2],
+          [3],
+          [4],
+          [8],
+          [21],
+          [14],
+          [15],
+          [17],
+          [18],
+          [19],
+          [22],
+          [28, false, true],
+          [29, false, true],
+          [35, false, true]
+        ],
+        2,
+        {
+          "15": 31920,
+          "129168200": [
+            [null, null, null, null, null, 0],
+            [[0, 0], null, null, false, [[null, [["text_1", null, 0, false, false]], "text_2"]], 0]
+          ],
+          "163238866": [false]
+        }
+      ],
+      [
+        "KEY_3",
+        [
+          "https://photos.fife.usercontent.google.com/redacted_2",
+          3024,
+          4032,
+          null,
+          null,
+          null,
+          null,
+          null,
+          [null, null, 1],
+          [13617603]
+        ],
+        1795677995492,
+        "KEY_4",
+        3600000,
+        1795690547103,
+        null,
+        [
+          [1],
+          [2],
+          [3],
+          [4],
+          [8],
+          [21],
+          [14],
+          [15],
+          [17],
+          [18],
+          [19],
+          [22],
+          [28, false, true],
+          [29, false, true],
+          [35, false, true]
+        ],
+        2,
+        {
+          "15": 31730,
+          "129168200": [[], [null, null, null, false]],
+          "163238866": [false]
+        }
+      ],
+      [
+        "KEY_5",
+        [
+          "https://photos.fife.usercontent.google.com/redacted_3",
+          3024,
+          4032,
+          null,
+          null,
+          null,
+          null,
+          null,
+          [null, null, 1],
+          [1316628]
+        ],
+        1795100917174,
+        "KEY_6",
+        3600000,
+        1795100927903,
+        null,
+        [
+          [1],
+          [2],
+          [3],
+          [4],
+          [8],
+          [21],
+          [14],
+          [15],
+          [17],
+          [18],
+          [19],
+          [22],
+          [28, false, true],
+          [29, false, true],
+          [35, false, true]
+        ],
+        2,
+        {
+          "15": 31601,
+          "129168200": [[], [null, null, null, false]],
+          "163238866": [false]
+        }
+      ],
+      [
+        "KEY_7",
+        [
+          "https://photos.fife.usercontent.google.com/redacted_4",
+          3024,
+          4032,
+          null,
+          null,
+          null,
+          null,
+          null,
+          [null, null, 1],
+          [3945265]
+        ],
+        1795100913473,
+        "KEY_8",
+        3600000,
+        1795100927903,
+        null,
+        [
+          [1],
+          [2],
+          [3],
+          [4],
+          [8],
+          [21],
+          [14],
+          [15],
+          [17],
+          [18],
+          [19],
+          [22],
+          [28, false, true],
+          [29, false, true],
+          [35, false, true]
+        ],
+        2,
+        {
+          "15": 31601,
+          "129168200": [[], [null, null, null, false]],
+          "163238866": [false]
+        }
+      ],
+      [
+        "KEY_9",
+        [
+          "https://photos.fife.usercontent.google.com/redacted_5",
+          3024,
+          4032,
+          null,
+          null,
+          null,
+          null,
+          null,
+          [null, null, 1],
+          [11248539]
+        ],
+        1795094619566,
+        "KEY_10",
+        3600000,
+        1795100932107,
+        null,
+        [
+          [1],
+          [2],
+          [3],
+          [4],
+          [8],
+          [21],
+          [14],
+          [15],
+          [17],
+          [19],
+          [22],
+          [28, false, true],
+          [29, false, true],
+          [35, false, true],
+          [37, false, true]
+        ],
+        2,
+        {
+          "15": 31606,
+          "129168200": [[], [null, null, null, false]],
+          "146008172": [null, 1858],
+          "163238866": [false]
+        }
+      ],
+      [
+        "KEY_11",
+        [
+          "https://photos.fife.usercontent.google.com/redacted_6",
+          3024,
+          4032,
+          null,
+          null,
+          null,
+          null,
+          null,
+          [null, null, 1],
+          [12630191]
+        ],
+        1795094615700,
+        "KEY_12",
+        3600000,
+        1795100932107,
+        null,
+        [
+          [1],
+          [2],
+          [3],
+          [4],
+          [8],
+          [21],
+          [14],
+          [15],
+          [17],
+          [18],
+          [19],
+          [22],
+          [28, false, true],
+          [29, false, true],
+          [35, false, true]
+        ],
+        2,
+        {
+          "15": 31601,
+          "129168200": [[], [null, null, null, false]],
+          "163238866": [false]
+        }
+      ],
+      [
+        "KEY_13",
+        [
+          "https://photos.fife.usercontent.google.com/redacted_7",
+          2464,
+          3280,
+          null,
+          null,
+          null,
+          null,
+          null,
+          [null, null, 1],
+          [3551285]
+        ],
+        1794948620563,
+        "KEY_14",
+        3600000,
+        1794950214550,
+        null,
+        [
+          [1],
+          [2],
+          [3],
+          [4],
+          [8],
+          [21],
+          [14],
+          [15],
+          [17],
+          [18],
+          [19],
+          [22],
+          [28, false, true],
+          [29, false, true],
+          [35, false, true]
+        ],
+        2,
+        {
+          "15": 31583,
+          "129168200": [[], [null, null, null, false]],
+          "163238866": [false]
+        }
+      ],
+      [
+        "KEY_15",
+        [
+          "https://photos.fife.usercontent.google.com/redacted_8",
+          3024,
+          4032,
+          null,
+          null,
+          null,
+          null,
+          null,
+          [null, null, 1],
+          [13022638]
+        ],
+        1794930186268,
+        "KEY_16",
+        3600000,
+        1794945628309,
+        null,
+        [
+          [1],
+          [2],
+          [3],
+          [4],
+          [8],
+          [21],
+          [14],
+          [15],
+          [17],
+          [18],
+          [19],
+          [22],
+          [28, false, true],
+          [29, false, true],
+          [35, false, true]
+        ],
+        2,
+        {
+          "15": 31577,
+          "129168200": [[], [null, null, null, false]],
+          "163238866": [false]
+        }
+      ],
+      [
+        "KEY_17",
+        [
+          "https://photos.fife.usercontent.google.com/redacted_9",
+          4032,
+          3024,
+          null,
+          null,
+          null,
+          null,
+          null,
+          [null, null, 1],
+          [11183003]
+        ],
+        1794832751462,
+        "KEY_18",
+        3600000,
+        1794832762543,
+        null,
+        [
+          [1],
+          [2],
+          [3],
+          [4],
+          [8],
+          [21],
+          [14],
+          [15],
+          [17],
+          [18],
+          [19],
+          [22],
+          [28, false, true],
+          [29, false, true],
+          [35, false, true]
+        ],
+        2,
+        {
+          "15": 31541,
+          "129168200": [[], [null, null, null, false]],
+          "163238866": [false]
+        }
+      ],
+      [
+        "KEY_623",
+        [
+          "https://photos.fife.usercontent.google.com/redacted_332",
+          2592,
+          4608,
+          null,
+          null,
+          null,
+          null,
+          null,
+          [null, null, 1],
+          [16119025]
+        ],
+        1778692940000,
+        "KEY_624",
+        7200000,
+        1778692945204,
+        null,
+        [
+          [1],
+          [2],
+          [3],
+          [4],
+          [8],
+          [21],
+          [14],
+          [17],
+          [18],
+          [19],
+          [22],
+          [28, false, true],
+          [29, false, true],
+          [35, false, true]
+        ],
+        2,
+        {
+          "15": 28763,
+          "83148624": [[3, null, null, 1, null, null, null, null, null, false, 4006]],
+          "129168200": [[], [null, null, null, false]],
+          "163238866": [false]
+        }
+      ],
+      [
+        "KEY_663",
+        [
+          "https://photos.fife.usercontent.google.com/redacted_352",
+          4032,
+          3024,
+          null,
+          null,
+          null,
+          null,
+          null,
+          [null, null, 1],
+          [3617328]
+        ],
+        1776340247315,
+        "KEY_664",
+        7200000,
+        1776340266593,
+        null,
+        [
+          [1],
+          [2],
+          [3],
+          [4],
+          [8],
+          [21],
+          [14],
+          [15],
+          [17],
+          [19],
+          [22],
+          [28, false, true],
+          [29, false, true],
+          [35, false, true],
+          [37, false, true]
+        ],
+        2,
+        {
+          "15": 28353,
+          "129168200": [
+            [null, null, null, null, null, 0],
+            [
+              [0, 0],
+              null,
+              null,
+              false,
+              [
+                [null, [["H", null, 0, false, false]], "text_17"],
+                [null, [["text_1", null, 0, false, false]], "text_2"]
+              ],
+              0
+            ]
+          ],
+          "146008172": [null, 1609],
+          "163238866": [false]
+        }
+      ],
+      [
+        "KEY_773",
+        [
+          "https://photos.fife.usercontent.google.com/redacted_411",
+          1080,
+          1440,
+          null,
+          null,
+          null,
+          null,
+          null,
+          [null, null, 1],
+          [12895161]
+        ],
+        1772215206000,
+        "KEY_774",
+        3600000,
+        1772221122249,
+        null,
+        [
+          [1],
+          [2],
+          [3],
+          [8],
+          [21],
+          [14],
+          [15],
+          [19],
+          [22],
+          [28, false, true],
+          [29, false, true],
+          [35, false, true]
+        ],
+        2,
+        {
+          "15": 27002,
+          "76647426": [
+            3328,
+            null,
+            1080,
+            1440,
+            null,
+            4,
+            134,
+            null,
+            [[1, null, 1080, 1440]],
+            false,
+            null,
+            null,
+            null,
+            ["https://lh3.googleusercontent.com/redacted_412"]
+          ],
+          "129168200": [
+            [null, null, null, null, null, 0],
+            [
+              [0, 0],
+              null,
+              null,
+              false,
+              [[null, [["text_20", null, 0, false, false]], "text_21"]],
+              0
+            ]
+          ],
+          "163238866": [false],
+          "396644657": ["text_22"]
+        }
+      ]
+    ],
+    "KEY_1001",
+    "text_23"
+  ]
+}

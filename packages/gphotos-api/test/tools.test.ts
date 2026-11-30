@@ -1,5 +1,14 @@
 import { describe, expect, it } from "vite-plus/test";
-import { diffShapes, formatDiff, locate, RPCS, sanitize, shapeOf, suggestItemPaths } from "../src";
+import {
+  diffShapes,
+  formatDiff,
+  locate,
+  RPCS,
+  sanitize,
+  shapeOf,
+  suggestItemPaths,
+  trimList,
+} from "../src";
 
 const page = (ts: (n: number) => [number, unknown]) => [
   [1, 2, 3].map((n) => {
@@ -64,6 +73,16 @@ describe("sanitize", () => {
     expect(sanitize(raw, { keep: ["Trip to Rome"] })[1]).toContain("Trip to Rome");
   });
 
+  it("is idempotent", () => {
+    const once = sanitize([
+      "AF1QipAbcdefghijklmnop",
+      "https://lh3.google.com/x",
+      "IMG_1.JPG",
+      "Some text",
+    ]);
+    expect(sanitize(once)).toEqual(once);
+  });
+
   it("removes locations but keeps timestamps, offsets and sizes", () => {
     const item = [
       "key",
@@ -91,5 +110,17 @@ describe("sanitize", () => {
       [0, 0],
       [4032, 3024],
     ]);
+  });
+});
+
+describe("trimList", () => {
+  it("keeps the items that cover the most shapes, in order", () => {
+    const plain = (n: number) => [`k${n}`, 1];
+    const video = ["v", 1, { "76647426": [5] }];
+    const live = ["l", 1, { "146008172": [1] }];
+    const raw = [[plain(1), plain(2), video, plain(3), live, plain(4)], "next"];
+    expect(trimList(raw, [0], 3)).toEqual([[plain(1), video, live], "next"]);
+    expect(raw[0]).toHaveLength(6); // input untouched
+    expect(trimList(raw, [0], 10)).toBe(raw);
   });
 });

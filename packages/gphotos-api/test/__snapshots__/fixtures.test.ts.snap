@@ -1,5 +1,25 @@
 // Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
 
+exports[`fixtures > EWgK9e/2026-11-30.json 1`] = `
+[
+  {
+    "fileName": "file_1.jpg",
+    "mediaKey": "KEY_9",
+    "size": 3744591,
+  },
+  {
+    "fileName": "file_2.mp4",
+    "mediaKey": "KEY_63",
+    "size": 3518964,
+  },
+  {
+    "fileName": "file_3.jpg",
+    "mediaKey": "KEY_1",
+    "size": 599886,
+  },
+]
+`;
+
 exports[`fixtures > EWgK9e/synthetic.json 1`] = `
 [
   {
@@ -16,10 +36,100 @@ exports[`fixtures > EWgK9e/synthetic.json 1`] = `
 ]
 `;
 
+exports[`fixtures > VrseUb/2026-11-30.json 1`] = `
+{
+  "downloadUrl": "https://photos.fife.usercontent.google.com/redacted_872",
+}
+`;
+
 exports[`fixtures > VrseUb/synthetic.json 1`] = `
 {
   "downloadUrl": "https://photos.fife.usercontent.google.com/download",
   "livePhotoVideoUrl": "https://video-downloads.googleusercontent.com/live",
+}
+`;
+
+exports[`fixtures > Z5xsfc/2026-11-30.json 1`] = `
+{
+  "items": [
+    {
+      "isShared": true,
+      "itemCount": 1934,
+      "mediaKey": "KEY_1002",
+      "title": "text_24",
+    },
+    {
+      "isShared": true,
+      "itemCount": 207,
+      "mediaKey": "KEY_1005",
+      "title": "text_25",
+    },
+    {
+      "authKey": "KEY_1009",
+      "isShared": true,
+      "itemCount": 202,
+      "mediaKey": "KEY_1007",
+      "title": "text_26",
+    },
+    {
+      "authKey": "KEY_1011",
+      "isShared": true,
+      "itemCount": 563,
+      "mediaKey": "KEY_1010",
+      "title": "text_27",
+    },
+    {
+      "authKey": "KEY_1015",
+      "isShared": true,
+      "itemCount": 669,
+      "mediaKey": "KEY_1013",
+      "title": "text_28",
+    },
+    {
+      "isShared": false,
+      "itemCount": 454,
+      "mediaKey": "KEY_1016",
+      "title": "text_29",
+    },
+    {
+      "isShared": false,
+      "itemCount": 194,
+      "mediaKey": "KEY_1017",
+      "title": "text_30",
+    },
+    {
+      "authKey": "KEY_1019",
+      "isShared": true,
+      "itemCount": 188,
+      "mediaKey": "KEY_1018",
+      "title": "text_31",
+    },
+    {
+      "isShared": false,
+      "itemCount": 17,
+      "mediaKey": "KEY_1021",
+      "title": "text_32",
+    },
+    {
+      "isShared": false,
+      "itemCount": 38,
+      "mediaKey": "KEY_1022",
+      "title": "text_33",
+    },
+    {
+      "isShared": false,
+      "itemCount": 12,
+      "mediaKey": "KEY_1023",
+      "title": "AEV",
+    },
+    {
+      "isShared": false,
+      "itemCount": 9,
+      "mediaKey": "KEY_1024",
+      "title": "text_34",
+    },
+  ],
+  "nextPageId": undefined,
 }
 `;
 
@@ -41,6 +151,123 @@ exports[`fixtures > Z5xsfc/synthetic.json 1`] = `
     },
   ],
   "nextPageId": undefined,
+}
+`;
+
+exports[`fixtures > lcxiM/2026-11-30.json 1`] = `
+{
+  "items": [
+    {
+      "dedupKey": "KEY_2",
+      "isArchived": false,
+      "isLivePhoto": false,
+      "mediaKey": "KEY_1",
+      "thumb": "https://photos.fife.usercontent.google.com/redacted_1",
+      "timestamp": 1795977223030,
+      "timezoneOffset": 3600000,
+    },
+    {
+      "dedupKey": "KEY_4",
+      "isArchived": false,
+      "isLivePhoto": false,
+      "mediaKey": "KEY_3",
+      "thumb": "https://photos.fife.usercontent.google.com/redacted_2",
+      "timestamp": 1795677995492,
+      "timezoneOffset": 3600000,
+    },
+    {
+      "dedupKey": "KEY_6",
+      "isArchived": false,
+      "isLivePhoto": false,
+      "mediaKey": "KEY_5",
+      "thumb": "https://photos.fife.usercontent.google.com/redacted_3",
+      "timestamp": 1795100917174,
+      "timezoneOffset": 3600000,
+    },
+    {
+      "dedupKey": "KEY_8",
+      "isArchived": false,
+      "isLivePhoto": false,
+      "mediaKey": "KEY_7",
+      "thumb": "https://photos.fife.usercontent.google.com/redacted_4",
+      "timestamp": 1795100913473,
+      "timezoneOffset": 3600000,
+    },
+    {
+      "dedupKey": "KEY_10",
+      "isArchived": false,
+      "isLivePhoto": true,
+      "mediaKey": "KEY_9",
+      "thumb": "https://photos.fife.usercontent.google.com/redacted_5",
+      "timestamp": 1795094619566,
+      "timezoneOffset": 3600000,
+    },
+    {
+      "dedupKey": "KEY_12",
+      "isArchived": false,
+      "isLivePhoto": false,
+      "mediaKey": "KEY_11",
+      "thumb": "https://photos.fife.usercontent.google.com/redacted_6",
+      "timestamp": 1795094615700,
+      "timezoneOffset": 3600000,
+    },
+    {
+      "dedupKey": "KEY_14",
+      "isArchived": false,
+      "isLivePhoto": false,
+      "mediaKey": "KEY_13",
+      "thumb": "https://photos.fife.usercontent.google.com/redacted_7",
+      "timestamp": 1794948620563,
+      "timezoneOffset": 3600000,
+    },
+    {
+      "dedupKey": "KEY_16",
+      "isArchived": false,
+      "isLivePhoto": false,
+      "mediaKey": "KEY_15",
+      "thumb": "https://photos.fife.usercontent.google.com/redacted_8",
+      "timestamp": 1794930186268,
+      "timezoneOffset": 3600000,
+    },
+    {
+      "dedupKey": "KEY_18",
+      "isArchived": false,
+      "isLivePhoto": false,
+      "mediaKey": "KEY_17",
+      "thumb": "https://photos.fife.usercontent.google.com/redacted_9",
+      "timestamp": 1794832751462,
+      "timezoneOffset": 3600000,
+    },
+    {
+      "dedupKey": "KEY_624",
+      "isArchived": false,
+      "isLivePhoto": false,
+      "mediaKey": "KEY_623",
+      "thumb": "https://photos.fife.usercontent.google.com/redacted_332",
+      "timestamp": 1778692940000,
+      "timezoneOffset": 7200000,
+    },
+    {
+      "dedupKey": "KEY_664",
+      "isArchived": false,
+      "isLivePhoto": true,
+      "mediaKey": "KEY_663",
+      "thumb": "https://photos.fife.usercontent.google.com/redacted_352",
+      "timestamp": 1776340247315,
+      "timezoneOffset": 7200000,
+    },
+    {
+      "dedupKey": "KEY_774",
+      "duration": 3328,
+      "isArchived": false,
+      "isLivePhoto": false,
+      "mediaKey": "KEY_773",
+      "thumb": "https://photos.fife.usercontent.google.com/redacted_411",
+      "timestamp": 1772215206000,
+      "timezoneOffset": 3600000,
+    },
+  ],
+  "nextPageId": "KEY_1001",
 }
 `;
 
@@ -77,6 +304,123 @@ exports[`fixtures > lcxiM/synthetic.json 1`] = `
     },
   ],
   "nextPageId": "page2token",
+}
+`;
+
+exports[`fixtures > snAcKc/2026-11-30.json 1`] = `
+{
+  "items": [
+    {
+      "dedupKey": "KEY_1027",
+      "isArchived": false,
+      "isLivePhoto": false,
+      "mediaKey": "KEY_1026",
+      "thumb": "https://photos.fife.usercontent.google.com/redacted_569",
+      "timestamp": 1754561931630,
+      "timezoneOffset": 7200000,
+    },
+    {
+      "dedupKey": "KEY_1029",
+      "isArchived": false,
+      "isLivePhoto": false,
+      "mediaKey": "KEY_1028",
+      "thumb": "https://photos.fife.usercontent.google.com/redacted_570",
+      "timestamp": 1754561948820,
+      "timezoneOffset": 7200000,
+    },
+    {
+      "dedupKey": "KEY_1031",
+      "isArchived": false,
+      "isLivePhoto": false,
+      "mediaKey": "KEY_1030",
+      "thumb": "https://photos.fife.usercontent.google.com/redacted_571",
+      "timestamp": 1754748155000,
+      "timezoneOffset": 7200000,
+    },
+    {
+      "dedupKey": "KEY_1033",
+      "isArchived": false,
+      "isLivePhoto": false,
+      "mediaKey": "KEY_1032",
+      "thumb": "https://photos.fife.usercontent.google.com/redacted_572",
+      "timestamp": 1754753907020,
+      "timezoneOffset": 7200000,
+    },
+    {
+      "dedupKey": "KEY_1035",
+      "isArchived": false,
+      "isLivePhoto": false,
+      "mediaKey": "KEY_1034",
+      "thumb": "https://photos.fife.usercontent.google.com/redacted_573",
+      "timestamp": 1754754011210,
+      "timezoneOffset": 7200000,
+    },
+    {
+      "dedupKey": "KEY_1037",
+      "isArchived": false,
+      "isLivePhoto": false,
+      "mediaKey": "KEY_1036",
+      "thumb": "https://photos.fife.usercontent.google.com/redacted_574",
+      "timestamp": 1754754093000,
+      "timezoneOffset": 7200000,
+    },
+    {
+      "dedupKey": "KEY_1039",
+      "isArchived": false,
+      "isLivePhoto": false,
+      "mediaKey": "KEY_1038",
+      "thumb": "https://photos.fife.usercontent.google.com/redacted_575",
+      "timestamp": 1754754130440,
+      "timezoneOffset": 7200000,
+    },
+    {
+      "dedupKey": "KEY_1041",
+      "isArchived": false,
+      "isLivePhoto": false,
+      "mediaKey": "KEY_1040",
+      "thumb": "https://photos.fife.usercontent.google.com/redacted_576",
+      "timestamp": 1754754368780,
+      "timezoneOffset": 7200000,
+    },
+    {
+      "dedupKey": "KEY_1043",
+      "isArchived": false,
+      "isLivePhoto": false,
+      "mediaKey": "KEY_1042",
+      "thumb": "https://photos.fife.usercontent.google.com/redacted_577",
+      "timestamp": 1754754381340,
+      "timezoneOffset": 7200000,
+    },
+    {
+      "dedupKey": "KEY_1061",
+      "isArchived": false,
+      "isLivePhoto": false,
+      "mediaKey": "KEY_1060",
+      "thumb": "https://photos.fife.usercontent.google.com/redacted_586",
+      "timestamp": 1754810848414,
+      "timezoneOffset": 7200000,
+    },
+    {
+      "dedupKey": "KEY_1235",
+      "isArchived": false,
+      "isLivePhoto": true,
+      "mediaKey": "KEY_1234",
+      "thumb": "https://photos.fife.usercontent.google.com/redacted_673",
+      "timestamp": 1754841352868,
+      "timezoneOffset": 7200000,
+    },
+    {
+      "dedupKey": "KEY_1487",
+      "duration": 9036,
+      "isArchived": false,
+      "isLivePhoto": false,
+      "mediaKey": "KEY_1486",
+      "thumb": "https://photos.fife.usercontent.google.com/redacted_799",
+      "timestamp": 1754906294000,
+      "timezoneOffset": 7200000,
+    },
+  ],
+  "nextPageId": "KEY_1626",
 }
 `;
 
