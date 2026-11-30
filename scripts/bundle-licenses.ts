@@ -129,8 +129,8 @@ export function bundleLicenses(root: string, outDir: string): void {
       (lic) =>
         `## ${lic.name} ${lic.version} (${lic.identifier ?? "unknown"})\n\n\`\`\`text\n${fillText(root, lic)}\n\`\`\``,
     );
-  const notices = existsSync(join(root, "THIRD-PARTY-NOTICES.md"))
-    ? readFileSync(join(root, "THIRD-PARTY-NOTICES.md"), "utf8")
+  const notices = existsSync(join(root, "docs", "THIRD-PARTY-NOTICES.md"))
+    ? readFileSync(join(root, "docs", "THIRD-PARTY-NOTICES.md"), "utf8")
         .replace(/^# .*\n+/, "")
         .trim()
     : "";

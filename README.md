@@ -73,6 +73,6 @@ The index prevents repeat downloads but does not verify files still exist. Keep 
 
 ## Credits and license
 
-The Google Photos request formats are based on [Google Photos Toolkit](https://github.com/xob0t/Google-Photos-Toolkit) by xob0t (MIT, see [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md)).
+The Google Photos request formats are based on [Google Photos Toolkit](https://github.com/xob0t/Google-Photos-Toolkit) by xob0t (MIT, see [docs/THIRD-PARTY-NOTICES.md](docs/THIRD-PARTY-NOTICES.md)).
 
 This project is licensed under the [MIT License](LICENSE). The build adds `LICENSE` and `THIRD-PARTY-LICENSES.md` to the extension folder. The latter lists the licenses of everything bundled into the extension (Svelte, WXT, the Google Sans Flex font and others), collected by Vite’s [`build.license`](https://vite.dev/config/build-options#build-license).
