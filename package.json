@@ -1,6 +1,6 @@
 {
   "name": "google-photos-backup",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "private": true,
   "description": "Back up your Google Photos library to a local folder",
   "license": "MIT",
